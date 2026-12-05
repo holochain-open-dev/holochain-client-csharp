@@ -78,7 +78,7 @@ ZomeFunctionCallBackEventArgs r = await client.CallZomeFunctionAsync("zome", "fu
 ## Signals
 
 - **Emitted signals.** When your zome calls `emit_signal`, `client.OnSignalCallBack` fires. `e.RawSignalData.Data` holds the raw MessagePack bytes, and the decoded forms are on the event args.
-- **Remote signals between agents.** These use `send_remote_signal` and `recv_remote_signal` in your zome. The OASIS hApp's `hypernet_*` functions are a ready-made example: [HyperNET](hypernet-guide.md) and [HoloNET API signals](api-guide.md#direct-messages) are built on them.
+- **Remote signals between agents.** These use `send_remote_signal` and `recv_remote_signal` in your zome. The OASIS hApp's `hypernet_*` functions are a ready-made example: [HyperNET](hypernet-guide.md) and [HoloNET API signals](api-guide.md#messages) are built on them.
 - **Direct signals between apps.** `GrantDirectSignalCapabilityAsync` and `SendDirectSignalAsync` send these.
 
 ## The admin API
