@@ -108,7 +108,8 @@ def render(md_text, page_source, own_pages, own_base, other_pages, other_base):
     # Wide tables scroll on small screens.
     body = re.sub(r'<table>', '<div class="table-wrap"><table>', body).replace('</table>', '</table></div>')
 
-    toc = [(t['id'], t['name']) for t in md.toc_tokens for t in [t] + t.get('children', [])]
+    # The h1 is lifted into the page header above, so it has no anchor in the body: list only its sub-headings.
+    toc = [(t['id'], t['name']) for t in md.toc_tokens for t in ([] if t['level'] == 1 else [t]) + t.get('children', [])]
     toc = [(i, n) for i, n in toc if i] [:40]
     return title, desc, body, toc
 
