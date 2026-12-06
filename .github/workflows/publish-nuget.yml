@@ -51,6 +51,9 @@ jobs:
       - name: Check the package manifest against the repository
         run: python scripts/holonet_packages.py check
 
+      - name: Check this version has its release description in CHANGELOG.md
+        run: python scripts/release_notes.py check
+
       - name: Build and pack every package (every library x every variant, plus the templates)
         run: python scripts/holonet_packages.py pack nupkgs
 
@@ -71,8 +74,6 @@ jobs:
           $heading = '(?ms)^## ' + [regex]::Escape($tag) + ' - [^\r\n]+\r?\n(.*?)(?=^## |\z)'
           $section = [regex]::Match($main, $heading)
           if (!$section.Success -or !$section.Groups[1].Value.Trim()) { throw "Missing release notes for $tag" }
-          $notes = Join-Path $env:RUNNER_TEMP 'holonet-release-notes.md'
-          Set-Content -LiteralPath $notes -Value $section.Groups[1].Value.Trim() -Encoding utf8
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $expected = $section.Groups[1].Value.Trim().Replace("`r`n", "`n")
           foreach ($package in Get-ChildItem -LiteralPath nupkgs -Filter '*.nupkg' -File) {
@@ -116,8 +117,11 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $version = (Get-Content packages.json -Raw | ConvertFrom-Json).version
           $tag = "v$version"
-          $notes = Join-Path $env:RUNNER_TEMP 'holonet-release-notes.md'
+          $out = Join-Path $env:RUNNER_TEMP 'holonet-release'
+          python scripts/release_notes.py write $tag nupkgs $out
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $title = (Get-Content -LiteralPath (Join-Path $out 'title.txt') -Raw -Encoding utf8).Trim()
           $packages = @(Get-ChildItem -LiteralPath nupkgs -Filter '*.nupkg' -File | ForEach-Object FullName)
           if (!$packages.Count) { throw 'No verified packages to upload' }
-          gh release create $tag @packages --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "HoloNET $version" --notes-file $notes
+          gh release create $tag @packages --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title $title --notes-file (Join-Path $out 'notes.md')
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

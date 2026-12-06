@@ -25,3 +25,8 @@ jobs:
 
       - name: Check the package manifest
         run: python scripts/holonet_packages.py check --partial
+
+      - name: Check this version has its release description
+        run: |
+          python scripts/release_notes.py check
+          python -m unittest discover -s scripts -p test_release_notes.py
