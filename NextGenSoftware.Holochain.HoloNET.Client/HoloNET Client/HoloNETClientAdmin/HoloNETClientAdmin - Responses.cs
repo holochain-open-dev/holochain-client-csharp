@@ -1115,7 +1115,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 
                     try
                     {
-                        args.NetworkStats = Newtonsoft.Json.JsonConvert.DeserializeObject<DumpNetworkStatsResponse>(dataResponse);
+                        args.NetworkStats = DumpNetworkStatsResponse.Parse(dataResponse);
                     }
                     catch (Exception jsonEx)
                     {

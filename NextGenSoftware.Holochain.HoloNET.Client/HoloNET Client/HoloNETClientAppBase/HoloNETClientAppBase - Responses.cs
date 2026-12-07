@@ -271,7 +271,11 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                         case HoloNETResponseType.AppNetworkStatsDumped:
                             {
                                 var args = DecodeUnit<NetworkStatsDumpedCallBackEventArgs>(response, dataReceivedEventArgs, HoloNETResponseType.AppNetworkStatsDumped, "APP: NETWORK STATS DUMPED");
-                                try { args.NetworkStatsDumpJSON = DeserializeResponseValueAsJson(response.data); }
+                                try
+                                {
+                                    args.NetworkStatsDumpJSON = DeserializeResponseValueAsJson(response.data);
+                                    args.NetworkStats = DumpNetworkStatsResponse.Parse(args.NetworkStatsDumpJSON);
+                                }
                                 catch (Exception ex) { HandleError(args, $"An unknown error occurred decoding app network stats. Reason: {ex}"); }
                                 RaiseAppEvent(args, OnNetworkStatsDumpedCallBack, _taskCompletionNetworkStatsDumpedCallBack, "AppNetworkStatsDumped");
                             }
