@@ -127,6 +127,7 @@ api.MapPut("/data/{key}", async (HttpContext c, string key, SaveRequest body) =>
 api.MapDelete("/data/{key}", async (HttpContext c, string key) => Ok(await sandbox.DeleteAsync(Visitor(c), key)));
 api.MapGet("/board", async (HttpContext c) => { Visitor(c); return Ok(await sandbox.ReadBoardAsync()); });
 api.MapPost("/board", async (HttpContext c, BoardPost post) => Ok(await sandbox.PostAsync(Visitor(c), post?.Name, post?.Text)));
+api.MapPost("/records", async (HttpContext c, RecordRequest body) => Ok(await sandbox.SaveRecordAsync(Visitor(c), body?.Text))).RequireRateLimiting("demo");
 api.MapPost("/demos/{name}", async (HttpContext c, string name) => Ok(new { demo = name, output = await sandbox.RunDemoAsync(Visitor(c), name) })).RequireRateLimiting("demo");
 api.MapPost("/compare", async (HttpContext c, CompareRequest body) => Ok(await sandbox.CompareAsync(Visitor(c), body?.Runs ?? 20))).RequireRateLimiting("demo");
 api.MapPost("/hypernet", async (HttpContext c, RunRequest body) => Ok(new { id = (await sandbox.StartRunAsync(Visitor(c), body?.Players ?? 4)).Id })).RequireRateLimiting("demo");
@@ -164,5 +165,6 @@ record SaveRequest(string Value);
 record BoardPost(string Name, string Text);
 record RunRequest(int? Players);
 record CompareRequest(int? Runs);
+record RecordRequest(string Text);
 
 public partial class Program { }

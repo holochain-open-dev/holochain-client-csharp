@@ -59,6 +59,12 @@ async Task<bool> VisitAsync(int number)
         await Call("post to the board", HttpMethod.Post, "holonet/board", new { name = "harness", text = "test " + mark });
         if (!(await Call("read the board", HttpMethod.Get, "holonet/board")).EnumerateArray().Any(m => m.GetProperty("text").GetString() == "test " + mark))
             throw new InvalidOperationException("The board message did not appear.");
+        var record = await Call("save a record", HttpMethod.Post, "holonet/records", new { text = "record " + mark });
+        if (record.TryGetProperty("same", out var same))       // only WEB4 reads it back
+        {
+            Console.WriteLine($"[{number}] saved with HoloNET, read with WEB4: {record}");
+            if (!same.GetBoolean()) throw new InvalidOperationException("WEB4 read something else.");
+        }
         foreach (string demo in new[] { "api", "client", "orm" }) await Call(demo + " demo", HttpMethod.Post, "holonet/demos/" + demo);
         Console.WriteLine($"[{number}] comparison " + await Call("compare", HttpMethod.Post, "holonet/compare", new { runs = 20 }));
         string id = (await Call("start HyperNET", HttpMethod.Post, "holonet/hypernet", new { players = 4 })).GetProperty("id").GetString();

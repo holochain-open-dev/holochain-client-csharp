@@ -24,7 +24,7 @@ namespace HoloNETSandbox
         private readonly Func<Task<IDisposable>> _use;
 
         /// <param name="use">Starts the conductor if it is stopped, and keeps it running until the answer is disposed.</param>
-        /// <param name="demosAtOnce">Each place can need an agent for every player, and every agent takes about 90 MB of the conductor's memory.</param>
+        /// <param name="demosAtOnce">Each place can need an agent for every player, and every agent takes about 100 MB of the conductor's memory.</param>
         public SandboxService(SandboxApps apps, Func<HostInfo> host, Func<Task<IDisposable>> use, int demosAtOnce = SandboxRules.MaxDemosAtOnce)
         {
             _apps = apps; _host = host; _use = use;
@@ -161,6 +161,22 @@ namespace HoloNETSandbox
             return keys.IsSuccess ? keys.Result?.ToList() ?? new List<string>() : throw new SandboxException(502, "Could not read the board: " + keys.Message);
         }
 
+        // ---- one record for another program to read ---------------------------------------------------------------------------------
+        /// <summary>Saves a holon with HoloNET and says where it is, so that another program on the same conductor (WEB4) can read it back itself.</summary>
+        public Task<object> SaveRecordAsync(string visitor, string text)
+        {
+            Session(visitor);
+            if (SandboxRules.CleanPost("record", text) is not { } record) throw new SandboxException(400, $"A record's text is 1 to {SandboxRules.MaxBoardText} characters.");
+            return UseApiAsync<object>(async () =>
+            {
+                string id = Guid.NewGuid().ToString();
+                var saved = await _apps.Api.HoloNETClientAppAgent.CallZomeFunctionAsync("oasis", "create_entry_holon",
+                    new Dictionary<string, object> { ["id"] = id, ["name"] = "HoloNET sandbox record", ["description"] = record.Text });
+                if (saved.IsError || saved.Records.Count == 0) throw new SandboxException(502, "Holochain did not save it: " + saved.Message);
+                return new { id, appId = SandboxApps.ApiAppId, instance = _apps.Instance, actionHash = saved.Records[0].ActionHash, text = record.Text };
+            });
+        }
+
         // ---- demos and HyperNET runs: both install apps on the conductor, so they share the same few places -----------------------
         public Task<string> RunDemoAsync(string visitor, string name)
         {
@@ -179,7 +195,7 @@ namespace HoloNETSandbox
 
         private async Task<T> InAPlaceAsync<T>(Func<Task<T>> operation)
         {
-            if (!await _demos.WaitAsync(TimeSpan.FromSeconds(1))) throw new SandboxException(429, Busy);
+            if (!await _demos.WaitAsync(PlaceWait)) throw new SandboxException(429, Busy);
             Task<T> work = Task.Run(async () => { using (await UseConductorAsync()) return await operation(); });
             _ = work.ContinueWith(t => { _ = t.Exception; _demos.Release(); }, TaskScheduler.Default);       // a slow demo keeps its place until it ends
             try { return await work.WaitAsync(TimeSpan.FromSeconds(SandboxRules.DemoSeconds + SandboxRules.StartSeconds)); }
@@ -187,6 +203,7 @@ namespace HoloNETSandbox
             catch (Exception ex) when (ex is not SandboxException) { throw new SandboxException(502, ex.Message); }
         }
 
+        private static readonly TimeSpan PlaceWait = TimeSpan.FromSeconds(20);       // a HyperNET run takes about 8 seconds, so most visitors get the next place
         private const string Busy = "Every place for a demo is taken. Try again in a moment.";
 
         public async Task<HyperNETRun> StartRunAsync(string visitor, int players)
@@ -194,7 +211,7 @@ namespace HoloNETSandbox
             Session(visitor);
             if (players is < SandboxRules.MinPlayers or > SandboxRules.MaxPlayers)
                 throw new SandboxException(400, $"Choose {SandboxRules.MinPlayers} to {SandboxRules.MaxPlayers} players.");
-            if (!_demos.Wait(0)) throw new SandboxException(429, Busy);
+            if (!await _demos.WaitAsync(PlaceWait)) throw new SandboxException(429, Busy);
             IDisposable conductor;
             try { conductor = await UseConductorAsync(); }
             catch { _demos.Release(); throw; }

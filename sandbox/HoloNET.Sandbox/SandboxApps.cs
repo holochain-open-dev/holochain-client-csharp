@@ -14,14 +14,20 @@ namespace HoloNETSandbox
 
     public sealed class SandboxApps
     {
-        public const string Prefix = "sbx-";
+        public const string Prefix = "sbx-", ApiAppId = Prefix + "api";
         private readonly Func<string> _adminUri;
         private readonly string _happPath;
         private readonly string _seed = "holonet-sandbox-" + Guid.NewGuid().ToString("N");
 
+        /// <summary>Different each time the apps are installed, so another program can tell when its connection to them is out of date.</summary>
+        public string Instance => $"{_seed}-{_conductor}";
+
         private readonly SemaphoreSlim _installing = new(1, 1);       // two installs at once can fail with "database is locked"
         private readonly ConcurrentBag<SandboxAgent> _free = new();
         private int _made, _conductor;
+
+        /// <summary>The app the HoloNET API uses, for calls of our own on it.</summary>
+        public InstallEnableSignAttachAndConnectToHappEventArgs Api { get; private set; }
 
         public SandboxApps(Func<string> adminUri, string happPath) { _adminUri = adminUri; _happPath = happPath; }
 
@@ -95,14 +101,20 @@ namespace HoloNETSandbox
             return ready.IsAppConnected ? ready : throw new InvalidOperationException("Could not connect to the hApp: " + ready.Message);
         }
 
+        private static bool IsLocked(string problem) => problem?.Contains("code: 517", StringComparison.Ordinal) == true;
+
         /// <summary>SQLite's code 517: the conductor wrote something else while this change was being made, so the change was undone and has to be made
         /// again. Holochain 0.7.1 reports that instead of doing it. Any other error is returned at once.</summary>
         internal static async Task<T> WhenNotLockedAsync<T>(Func<Task<T>> change, Func<T, string> problem, int waitMs = 100)
         {
             for (int attempt = 1; ; attempt++)
             {
-                var result = await change();
-                if (attempt == 6 || problem(result)?.Contains("code: 517", StringComparison.Ordinal) != true) return result;
+                try
+                {
+                    var result = await change();
+                    if (attempt == 6 || !IsLocked(problem(result))) return result;
+                }
+                catch (HoloNETException ex) when (attempt < 6 && IsLocked(ex.ToString())) { }      // HoloNET returns some errors and throws others
                 Console.WriteLine($"The conductor's database was locked (attempt {attempt}).");
                 await Task.Delay(waitMs * attempt);
             }
@@ -117,7 +129,8 @@ namespace HoloNETSandbox
                 await RemoveAllAsync(admin);
                 _conductor++;
                 _free.Clear();
-                await HoloNETAPI.UseAppClientAsync((await InstallAsync(admin, Prefix + "api")).HoloNETClientAppAgent);
+                Api = await InstallAsync(admin, ApiAppId);
+                await HoloNETAPI.UseAppClientAsync(Api.HoloNETClientAppAgent);
             }
             finally { await admin.DisconnectAsync(); }
         }

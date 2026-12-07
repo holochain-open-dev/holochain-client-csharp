@@ -62,7 +62,7 @@ Settings, all optional:
 |---|---|---|
 | `HOLONET_ADMIN_URI` | none | Use a conductor that is already running, instead of the service's own. |
 | `SANDBOX_IDLE_MINUTES` | `10` | How long without use before the service stops its own conductor. |
-| `SANDBOX_DEMOS_AT_ONCE` | `2` | Demos and HyperNET runs at the same time. Each can need 6 Holochain agents, about 90 MB of memory each. |
+| `SANDBOX_DEMOS_AT_ONCE` | `2` | Demos and HyperNET runs at the same time. Each can need 6 Holochain agents, about 100 MB of memory each. |
 | `SANDBOX_CONDUCTOR_MEMORY_MB` | `2000` | The service stops its own conductor when it uses more than this (Linux). The next use starts a fresh one. |
 | `SANDBOX_CONDUCTOR_VERSION` | `not known` | That conductor's version, shown with results. |
 | `SANDBOX_MODE` | `standalone` | The mode shown with results. |

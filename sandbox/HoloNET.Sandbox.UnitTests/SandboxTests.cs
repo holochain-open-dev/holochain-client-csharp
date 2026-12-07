@@ -1,3 +1,4 @@
+using NextGenSoftware.Holochain.HoloNET.Client;
 using HoloNETSandbox;
 using Xunit;
 
@@ -28,6 +29,15 @@ public class SandboxRulesTests
         string result = await SandboxApps.WhenNotLockedAsync(() => Task.FromResult(++attempts <= failures ? error : null), r => r, waitMs: 1);
         Assert.Equal(expectedAttempts, attempts);
         Assert.Equal(failures >= expectedAttempts ? error : null, result);
+    }
+
+    [Fact]
+    public async Task MakesAChangeAgainWhenHoloNETThrowsThatTheDatabaseWasLocked()
+    {
+        int attempts = 0;
+        Assert.Equal("done", await SandboxApps.WhenNotLockedAsync(() => ++attempts < 3 ? throw new HoloNETException("SqliteError { code: 517 }") : Task.FromResult("done"), _ => null, waitMs: 1));
+        Assert.Equal(3, attempts);
+        await Assert.ThrowsAsync<HoloNETException>(() => SandboxApps.WhenNotLockedAsync<string>(() => throw new HoloNETException("no such file"), _ => null, waitMs: 1));
     }
 
     [Theory]

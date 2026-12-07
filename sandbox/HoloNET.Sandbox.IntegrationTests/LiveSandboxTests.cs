@@ -82,6 +82,17 @@ public class LiveSandboxTests : IClassFixture<SandboxHost>
         Assert.Contains((await Result(b.GetAsync(Base + "board"))).EnumerateArray(), m => m.GetProperty("text").GetString() == text && m.GetProperty("name").GetString() == "Ann");
     }
 
+    [Fact]
+    public async Task ARecordIsSavedForAnotherProgramToRead()
+    {
+        using var a = _host.Client(_a, "records");
+        var saved = await Result(a.PostAsJsonAsync(Base + "records", new { text = "read me" }));
+        Assert.True(Guid.TryParse(saved.GetProperty("id").GetString(), out _));
+        Assert.Equal("sbx-api", saved.GetProperty("appId").GetString());
+        Assert.False(string.IsNullOrEmpty(saved.GetProperty("actionHash").GetString()));
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsJsonAsync(Base + "records", new { text = "" })).StatusCode);
+    }
+
     [Theory]
     [InlineData("api", "greeting = Hello, Holochain!")]
     [InlineData("client", "Created an avatar, ActionHash ")]
