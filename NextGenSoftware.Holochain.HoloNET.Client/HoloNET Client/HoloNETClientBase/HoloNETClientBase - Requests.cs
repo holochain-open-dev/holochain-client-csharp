@@ -60,7 +60,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                 };
 
                 if (HoloNETDNA.EnforceRequestToResponseIdMatchingBehaviour != EnforceRequestToResponseIdMatchingBehaviour.Ignore)
-                    _pendingRequests.Add(id);
+                    _pendingRequests[id] = true;
 
                 _requestTypeLookup[id] = requestType;
 

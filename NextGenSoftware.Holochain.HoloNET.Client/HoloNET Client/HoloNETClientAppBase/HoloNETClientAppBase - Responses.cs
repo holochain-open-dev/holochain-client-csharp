@@ -888,7 +888,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         }
 
         /// <summary>Logs, raises <paramref name="handler"/> and completes the awaiting call for <paramref name="args"/>.Id.</summary>
-        private void RaiseAppEvent<T>(T args, Delegate handler, Dictionary<string, TaskCompletionSource<T>> completions, string name) where T : HoloNETDataReceivedBaseEventArgs
+        private void RaiseAppEvent<T>(T args, Delegate handler, RequestLookup<TaskCompletionSource<T>> completions, string name) where T : HoloNETDataReceivedBaseEventArgs
         {
             LogEvent(name, args);
             handler?.DynamicInvoke(this, args);

@@ -329,7 +329,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 
                 if (HoloNETDNA.EnforceRequestToResponseIdMatchingBehaviour != EnforceRequestToResponseIdMatchingBehaviour.Ignore
                     && !isSignal // signals are unsolicited and carry no request id
-                    && !_pendingRequests.Contains(id))
+                    && !_pendingRequests.ContainsKey(id))
                 {
                     holoNETDataReceivedEventArgs.IsError = HoloNETDNA.EnforceRequestToResponseIdMatchingBehaviour == EnforceRequestToResponseIdMatchingBehaviour.Error;
                     //holoNETDataReceivedEventArgs.IsCallSuccessful = false;
