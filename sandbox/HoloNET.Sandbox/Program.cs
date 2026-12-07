@@ -1,210 +1,121 @@
-// The HoloNET sandbox service. The page at sandbox.holonet.oasisomniverse.one calls it, and it serves the same page itself when you run it locally.
+// The HoloNET sandbox service: what sandbox.holonet.oasisomniverse.one runs on, and what you run yourself to try it locally (see ../README.md).
 //
-// What it lets a visitor do, with the HoloNET API on a shared Holochain conductor:
-//   - a private key-value store (each visitor's keys are prefixed with their session id, so visitors never see each other's data),
-//   - a shared message board every visitor reads and writes (HoloNET API shared data),
-//   - one-click demos of the API, Client, ORM and HyperNET (Demos.cs).
-// It never runs code a visitor sends: every operation is fixed here, with limits on key names, sizes, counts and request rates.
-using System.Collections.Concurrent;
-using System.Text.RegularExpressions;
+// It never runs code a visitor sends: every operation is fixed here, with limits on names, sizes, counts and request rates (SandboxRules.cs).
+// On the live site it runs beside the WEB4 API on the same host, reachable only from there: WEB4 signs the visitor in and passes on who they are
+// (SANDBOX_GATEWAY_TOKEN). Run on its own it hands out the sessions itself. The paths are the same either way, so the page is the same too.
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading.RateLimiting;
 using HoloNETSandbox;
+using Microsoft.AspNetCore.Diagnostics;
 using NextGenSoftware.Holochain.HoloNET.API;
 
-const int MaxKeysPerSession = 25, MaxValueLength = 500, MaxBoardMessages = 100, SessionIdleMinutes = 30;
-string adminUri = Environment.GetEnvironmentVariable("HOLONET_ADMIN_URI") ?? "ws://localhost:7777";
-string happPath = Environment.GetEnvironmentVariable("HOLONET_HAPP_PATH") ?? Path.Combine(AppContext.BaseDirectory, "oasis.happ");
-string[] origins = (Environment.GetEnvironmentVariable("SANDBOX_ORIGINS") ?? "https://sandbox.holonet.oasisomniverse.one").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+string Setting(string name, string otherwise = null) => Environment.GetEnvironmentVariable(name) is { Length: > 0 } value ? value : otherwise;
+string gatewayToken = Setting("SANDBOX_GATEWAY_TOKEN");
+string happPath = Setting("HOLONET_HAPP_PATH", Path.Combine(AppContext.BaseDirectory, "oasis.happ"));
 
 var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 8 * 1024);
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
-    .SetIsOriginAllowed(origin => origins.Contains(origin) || new Uri(origin).IsLoopback)
-    .AllowAnyHeader().AllowAnyMethod()));
+    .SetIsOriginAllowed(origin => Uri.TryCreate(origin, UriKind.Absolute, out var uri) && uri.IsLoopback).AllowAnyHeader().AllowAnyMethod()));
 builder.Services.AddRateLimiter(o =>
 {
-    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    string Ip(HttpContext c) => c.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-    o.AddPolicy("api", c => RateLimitPartition.GetFixedWindowLimiter(Ip(c), _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1) }));
-    o.AddPolicy("demo", c => RateLimitPartition.GetFixedWindowLimiter(Ip(c), _ => new FixedWindowRateLimiterOptions { PermitLimit = 6, Window = TimeSpan.FromMinutes(1) }));
+    o.OnRejected = async (c, token) =>
+    {
+        c.HttpContext.Response.StatusCode = 429;
+        await c.HttpContext.Response.WriteAsJsonAsync(new { isError = true, message = "Too many requests. Wait a minute and try again." }, token);
+    };
+    // Behind WEB4 every request comes from this host, so WEB4 passes on the visitor's address (only trusted once the token has been checked).
+    string Address(HttpContext c) => (gatewayToken != null ? c.Request.Headers["X-Sandbox-Address"].ToString() : c.Connection.RemoteIpAddress?.ToString()) is { Length: > 0 } a ? a : "unknown";
+    RateLimitPartition<string> PerMinute(HttpContext c, int limit) => RateLimitPartition.GetFixedWindowLimiter(Address(c), _ => new FixedWindowRateLimiterOptions { PermitLimit = limit, Window = TimeSpan.FromMinutes(1) });
+    o.AddPolicy("api", c => PerMinute(c, 240));
+    o.AddPolicy("demo", c => PerMinute(c, 6));
 });
+var conductor = new SandboxConductor();
+var sandbox = new SandboxService(() => conductor.AdminUri, happPath);
+builder.Services.AddSingleton(sandbox);
 
 var app = builder.Build();
+app.UseExceptionHandler(errors => errors.Run(async context =>
+{
+    var error = context.Features.Get<IExceptionHandlerFeature>()?.Error;
+    context.Response.StatusCode = error is SandboxException known ? known.Status : error is BadHttpRequestException bad ? bad.StatusCode : 502;
+    await context.Response.WriteAsJsonAsync(new { isError = true, message = error is SandboxException ? error.Message : "The sandbox could not do that." });
+}));
 app.UseCors();
+if (gatewayToken != null)
+    app.Use(async (context, next) =>
+    {
+        byte[] given = Encoding.UTF8.GetBytes(context.Request.Headers["X-Sandbox-Token"].ToString());
+        if (!CryptographicOperations.FixedTimeEquals(given, Encoding.UTF8.GetBytes(gatewayToken))) { context.Response.StatusCode = 404; return; }
+        await next();
+    });
+app.UseRouting();
 app.UseRateLimiter();
-app.UseDefaultFiles();
-app.UseStaticFiles();
+if (gatewayToken == null) { app.UseDefaultFiles(); app.UseStaticFiles(); }
 
-HoloNETAPI.UseConductor(adminUri, logToConsole: false);
-var sessions = new ConcurrentDictionary<string, SandboxSession>();
-var apiLock = new SemaphoreSlim(1, 1);        // the HoloNET API is one static client: one call at a time keeps it simple and safe
-var demoSlots = new SemaphoreSlim(2, 2);      // at most two demos at once: each installs apps on the conductor
-var keyPattern = new Regex("^[A-Za-z0-9._-]{1,40}$", RegexOptions.Compiled);
-var sessionPattern = new Regex("^[a-f0-9]{16}$", RegexOptions.Compiled);
-
-SandboxSession Touch(string sid)
+string Visitor(HttpContext context)
 {
-    if (!sessionPattern.IsMatch(sid ?? "") || !sessions.TryGetValue(sid, out var s)) return null;
-    s.LastUsed = DateTime.UtcNow;
-    return s;
+    string visitor = gatewayToken != null
+        ? context.Request.Headers["X-Sandbox-Visitor"].ToString()
+        : context.Request.Headers.Authorization.ToString() is var h && h.StartsWith("Bearer ", StringComparison.Ordinal) ? h[7..] : null;
+    if (gatewayToken == null && !sandbox.IsOpen(visitor)) throw new SandboxException(401, "Your sandbox session has ended. Start a new one.");
+    sandbox.Open(visitor);
+    return visitor;
 }
+static IResult Ok(object result) => Results.Json(new { isError = false, result });
 
-// ---- status and sessions -----------------------------------------------------------------------------------------------
-app.MapGet("/api/status", async () =>
-{
-    bool ready = false; string message = null;
-    await apiLock.WaitAsync();
-    try { ready = (await HoloNETAPI.ExistsAsync("sandbox-ping")).IsSuccess; message = ready ? null : "The conductor did not answer."; }
-    catch (Exception ex) { message = ex.Message; }
-    finally { apiLock.Release(); }
-    return Results.Json(new { ready, message, sessions = sessions.Count, limits = new { maxKeysPerSession = MaxKeysPerSession, maxValueLength = MaxValueLength, sessionIdleMinutes = SessionIdleMinutes, maxBoardMessages = MaxBoardMessages } });
-}).RequireRateLimiting("api");
-
-app.MapPost("/api/session", () =>
-{
-    if (sessions.Count >= 500) return Results.Json(new { error = "The sandbox is busy. Try again in a few minutes." }, statusCode: 503);
-    string sid = Guid.NewGuid().ToString("N")[..16];
-    sessions[sid] = new SandboxSession();
-    return Results.Json(new { sessionId = sid, idleMinutes = SessionIdleMinutes });
-}).RequireRateLimiting("api");
-
-// ---- a visitor's private store -----------------------------------------------------------------------------------------
-app.MapGet("/api/store/{sid}", async (string sid) =>
-{
-    var s = Touch(sid);
-    if (s == null) return Results.Json(new { error = "Unknown or expired session. Start a new one." }, statusCode: 404);
-    var items = new List<object>();
-    await apiLock.WaitAsync();
-    try
+if (gatewayToken == null)
+    app.MapPost("/api/sandbox/session", () =>
     {
-        foreach (string key in s.Keys.OrderBy(k => k))
-        {
-            var r = await HoloNETAPI.LoadDataAsync(sid + "-" + key);
-            items.Add(new { key, value = r.IsSuccess ? r.Result : null });
-        }
-    }
-    finally { apiLock.Release(); }
-    return Results.Json(new { items });
-}).RequireRateLimiting("api");
+        string visitor = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+        sandbox.Open(visitor);
+        return Ok(new { jwtToken = visitor });
+    }).RequireRateLimiting("demo");
 
-app.MapPut("/api/store/{sid}/{key}", async (string sid, string key, SaveRequest body) =>
+var api = app.MapGroup("/api/sandbox/holonet").RequireRateLimiting("api");
+api.MapGet("/status", async () =>
 {
-    var s = Touch(sid);
-    if (s == null) return Results.Json(new { error = "Unknown or expired session. Start a new one." }, statusCode: 404);
-    if (!keyPattern.IsMatch(key ?? "")) return Results.Json(new { error = "A key is 1 to 40 letters, digits, dots, dashes or underscores." }, statusCode: 400);
-    string value = body?.Value ?? "";
-    if (value.Length > MaxValueLength) return Results.Json(new { error = $"A value can be at most {MaxValueLength} characters." }, statusCode: 400);
-    if (!s.Keys.Contains(key) && s.Keys.Count >= MaxKeysPerSession) return Results.Json(new { error = $"The sandbox keeps at most {MaxKeysPerSession} keys each." }, statusCode: 400);
-    await apiLock.WaitAsync();
-    try
-    {
-        var r = await HoloNETAPI.SaveDataAsync(sid + "-" + key, value);
-        if (!r.IsSuccess) return Results.Json(new { error = r.Message }, statusCode: 502);
-        s.Keys.Add(key);
-    }
-    finally { apiLock.Release(); }
-    return Results.Json(new { saved = key });
-}).RequireRateLimiting("api");
-
-app.MapDelete("/api/store/{sid}/{key}", async (string sid, string key) =>
-{
-    var s = Touch(sid);
-    if (s == null) return Results.Json(new { error = "Unknown or expired session. Start a new one." }, statusCode: 404);
-    if (!keyPattern.IsMatch(key ?? "") || !s.Keys.Contains(key)) return Results.Json(new { error = "No such key." }, statusCode: 404);
-    await apiLock.WaitAsync();
-    try { await HoloNETAPI.DeleteDataAsync(sid + "-" + key); s.Keys.Remove(key); }
-    finally { apiLock.Release(); }
-    return Results.Json(new { deleted = key });
-}).RequireRateLimiting("api");
-
-// ---- the shared board (HoloNET API shared data: every visitor reads and writes it) ---------------------------------------
-const string Board = "sandbox-board";
-app.MapGet("/api/board", async () =>
-{
-    var messages = new List<object>();
-    await apiLock.WaitAsync();
-    try
-    {
-        var keys = (await HoloNETAPI.ListSharedKeysAsync(Board)).Result ?? new List<string>();
-        foreach (string key in keys.OrderByDescending(k => k).Take(20))
-        {
-            string value = (await HoloNETAPI.LoadSharedDataAsync(Board, key)).Result ?? "";
-            int bar = value.IndexOf('|');
-            messages.Add(new { id = key, name = bar > 0 ? value[..bar] : "anonymous", text = bar >= 0 ? value[(bar + 1)..] : value });
-        }
-    }
-    finally { apiLock.Release(); }
-    return Results.Json(new { messages });
-}).RequireRateLimiting("api");
-
-app.MapPost("/api/board", async (BoardPost post) =>
-{
-    string name = (post?.Name ?? "").Trim(), text = (post?.Text ?? "").Trim();
-    if (text.Length == 0 || text.Length > 280) return Results.Json(new { error = "A message is 1 to 280 characters." }, statusCode: 400);
-    if (name.Length == 0) name = "anonymous";
-    name = new string(name.Where(ch => ch != '|' && !char.IsControl(ch)).Take(24).ToArray());
-    text = new string(text.Where(ch => !char.IsControl(ch)).ToArray());
-    string key = DateTime.UtcNow.Ticks.ToString("D19") + "-" + Guid.NewGuid().ToString("N")[..4];
-    await apiLock.WaitAsync();
-    try
-    {
-        var r = await HoloNETAPI.SaveSharedDataAsync(Board, key, name + "|" + text);
-        if (!r.IsSuccess) return Results.Json(new { error = r.Message }, statusCode: 502);
-        var keys = (await HoloNETAPI.ListSharedKeysAsync(Board)).Result ?? new List<string>();
-        foreach (string old in keys.OrderBy(k => k).Take(Math.Max(0, keys.Count - MaxBoardMessages)))
-            await HoloNETAPI.DeleteSharedDataAsync(Board, old);
-    }
-    finally { apiLock.Release(); }
-    return Results.Json(new { posted = key });
-}).RequireRateLimiting("api");
-
-// ---- the demos ----------------------------------------------------------------------------------------------------------------
-app.MapGet("/api/demos", () => Results.Json(Demos.Names.Select(n => new { name = n, code = Demos.Code(n) }))).RequireRateLimiting("api");
-app.MapPost("/api/demos/{name}/run", async (string name) =>
-{
-    if (!Demos.Names.Contains(name)) return Results.Json(new { error = "Unknown demo." }, statusCode: 404);
-    if (!await demoSlots.WaitAsync(TimeSpan.FromSeconds(1))) return Results.Json(new { error = "Two demos are already running. Try again in a moment." }, statusCode: 429);
-    try
-    {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
-        var work = name == "api" ? RunApiDemo() : Demos.RunAsync(name, adminUri, happPath);
-        var done = await Task.WhenAny(work, Task.Delay(Timeout.Infinite, timeout.Token));
-        return done == work ? Results.Json(new { demo = name, output = await work }) : Results.Json(new { error = "The demo took too long." }, statusCode: 504);
-    }
-    finally { demoSlots.Release(); }
-
-    async Task<string> RunApiDemo()
-    {
-        await apiLock.WaitAsync();
-        try { return await Demos.RunAsync("api", adminUri, happPath); }
-        finally { apiLock.Release(); }
-    }
-}).RequireRateLimiting("demo");
-
-// ---- tidy up: delete the keys of sessions that have been idle -------------------------------------------------------------------
-_ = Task.Run(async () =>
-{
-    while (true)
-    {
-        await Task.Delay(TimeSpan.FromMinutes(1));
-        foreach (var (sid, s) in sessions.ToArray())
-        {
-            if (DateTime.UtcNow - s.LastUsed < TimeSpan.FromMinutes(SessionIdleMinutes)) continue;
-            await apiLock.WaitAsync();
-            try { foreach (string key in s.Keys.ToArray()) await HoloNETAPI.DeleteDataAsync(sid + "-" + key); }
-            catch { }
-            finally { apiLock.Release(); }
-            sessions.TryRemove(sid, out _);
-        }
-    }
+    string message = null;
+    try { await sandbox.PingAsync(); } catch (SandboxException ex) { message = ex.Message; }
+    return Ok(new { ready = message == null, state = message == null ? "running" : "failing", message });
 });
+api.MapGet("/data", async (HttpContext c) => Ok(await sandbox.ListAsync(Visitor(c))));
+api.MapPut("/data/{key}", async (HttpContext c, string key, SaveRequest body) => Ok(await sandbox.SaveAsync(Visitor(c), key, body?.Value)));
+api.MapDelete("/data/{key}", async (HttpContext c, string key) => Ok(await sandbox.DeleteAsync(Visitor(c), key)));
+api.MapGet("/board", async (HttpContext c) => { Visitor(c); return Ok(await sandbox.ReadBoardAsync()); });
+api.MapPost("/board", async (HttpContext c, BoardPost post) => Ok(await sandbox.PostAsync(Visitor(c), post?.Name, post?.Text)));
+api.MapPost("/demos/{name}", async (HttpContext c, string name) => Ok(new { demo = name, output = await sandbox.RunDemoAsync(Visitor(c), name) })).RequireRateLimiting("demo");
+api.MapPost("/hypernet", (HttpContext c, RunRequest body) => Ok(new { id = sandbox.StartRun(Visitor(c), body?.Players ?? 4).Id })).RequireRateLimiting("demo");
+api.MapGet("/hypernet/{id}", (HttpContext c, string id, int after = 0) => Ok(sandbox.FindRun(Visitor(c), id).Snapshot(after)));
 
-app.Run();
+await conductor.StartAsync(Setting("HOLONET_ADMIN_URI"), Setting("SANDBOX_STATE_DIR", Path.Combine(Path.GetTempPath(), "holonet-sandbox")));
+try
+{
+    HoloNETAPI.UseConductor(conductor.AdminUri, logToConsole: false);
+    if (conductor.IsOwned) await sandbox.PingAsync();      // not ready until a real call has gone through the conductor
+    _ = Task.Run(async () =>
+    {
+        int failures = 0;
+        while (true)
+        {
+            await Task.Delay(TimeSpan.FromMinutes(1));
+            await sandbox.SweepAsync(DateTime.UtcNow);
+            if (!conductor.IsOwned) continue;
+            try { await sandbox.PingAsync(); failures = 0; }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine("Sandbox conductor check failed: " + ex.Message);
+                if (++failures >= 3) { Environment.ExitCode = 1; app.Lifetime.StopApplication(); return; }   // whoever runs this service starts a fresh one
+            }
+        }
+    });
+    await app.RunAsync();
+}
+finally { await conductor.StopAsync(); }
 
 record SaveRequest(string Value);
 record BoardPost(string Name, string Text);
+record RunRequest(int? Players);
 
-class SandboxSession
-{
-    public DateTime LastUsed = DateTime.UtcNow;
-    public HashSet<string> Keys = new();
-}
+public partial class Program { }

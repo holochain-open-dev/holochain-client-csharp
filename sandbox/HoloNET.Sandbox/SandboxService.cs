@@ -1,0 +1,196 @@
+// What the endpoints do: visitors' private keys, the shared board, the demos and the HyperNET runs, on one conductor.
+using System.Collections.Concurrent;
+using NextGenSoftware.Holochain.HoloNET.API;
+
+namespace HoloNETSandbox
+{
+    /// <summary>An answer the visitor should see as an error, with its HTTP status.</summary>
+    public sealed class SandboxException : Exception
+    {
+        public SandboxException(int status, string message) : base(message) => Status = status;
+        public int Status { get; }
+    }
+
+    public sealed class SandboxService
+    {
+        private const string Board = "sandbox-board";
+        private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(30);
+        private readonly SemaphoreSlim _api = new(1, 1);     // the HoloNET API is one static client: one call at a time
+        private readonly SemaphoreSlim _demos = new(SandboxRules.MaxDemosAtOnce, SandboxRules.MaxDemosAtOnce);
+        private readonly ConcurrentDictionary<string, SandboxSession> _sessions = new();
+        private readonly ConcurrentDictionary<string, HyperNETRun> _runs = new();
+        private readonly Func<string> _adminUri;
+        private readonly string _happPath;
+
+        public SandboxService(Func<string> adminUri, string happPath) { _adminUri = adminUri; _happPath = happPath; }
+
+        public int Sessions => _sessions.Count;
+
+        // ---- visitors --------------------------------------------------------------------------------------------------------
+        public void Open(string visitor)
+        {
+            if (!SandboxRules.IsVisitor(visitor)) throw new SandboxException(401, "Start a sandbox session first.");
+            if (!_sessions.ContainsKey(visitor) && _sessions.Count >= SandboxRules.MaxSessions)
+                throw new SandboxException(503, "The sandbox is busy. Try again in a few minutes.");
+            _sessions.GetOrAdd(visitor, _ => new SandboxSession()).LastUsed = DateTime.UtcNow;
+        }
+
+        public bool IsOpen(string visitor) => visitor != null && _sessions.ContainsKey(visitor);
+
+        private SandboxSession Session(string visitor) =>
+            visitor != null && _sessions.TryGetValue(visitor, out var session) ? session : throw new SandboxException(401, "Your sandbox session has ended. Start a new one.");
+
+        /// <summary>Runs one HoloNET API operation at a time, and never waits for ever on a conductor that has stopped answering.</summary>
+        private async Task<T> UseApiAsync<T>(Func<Task<T>> operation)
+        {
+            if (!await _api.WaitAsync(CallTimeout)) throw new SandboxException(503, "The sandbox's conductor is busy. Try again in a moment.");
+            Task<T> work;
+            try { work = operation(); }
+            catch { _api.Release(); throw; }
+            _ = work.ContinueWith(t => { _ = t.Exception; _api.Release(); }, TaskScheduler.Default);   // only when the call has really ended
+            try { return await work.WaitAsync(CallTimeout); }
+            catch (TimeoutException) { throw new SandboxException(504, "The sandbox's conductor did not answer in time."); }
+        }
+
+        /// <summary>A real call through the conductor. Throws if it fails.</summary>
+        public Task PingAsync() => UseApiAsync(async () =>
+        {
+            var answer = await HoloNETAPI.ExistsAsync("sandbox-ping");
+            return answer.IsSuccess ? true : throw new SandboxException(503, "The conductor did not answer: " + answer.Message);
+        });
+
+        // ---- a visitor's own keys (the visitor's id is part of every stored key) -------------------------------------------------
+        public Task<List<object>> ListAsync(string visitor)
+        {
+            var session = Session(visitor);
+            return UseApiAsync(async () =>
+            {
+                var items = new List<object>();
+                foreach (string key in session.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray())
+                {
+                    var loaded = await HoloNETAPI.LoadDataAsync(visitor + "-" + key);
+                    if (!loaded.IsSuccess) throw new SandboxException(502, $"Could not load '{key}': {loaded.Message}");
+                    items.Add(new { key, value = loaded.Result });
+                }
+                return items;
+            });
+        }
+
+        public Task<string> SaveAsync(string visitor, string key, string value)
+        {
+            var session = Session(visitor);
+            return UseApiAsync(async () =>
+            {
+                string problem = SandboxRules.CheckSave(key, value, !session.Keys.Contains(key ?? ""), session.Keys.Count);
+                if (problem != null) throw new SandboxException(400, problem);
+                session.Keys.Add(key);       // before the save, so a save with an unknown outcome is still cleaned up
+                var saved = await HoloNETAPI.SaveDataAsync(visitor + "-" + key, value ?? "");
+                return saved.IsSuccess ? key : throw new SandboxException(502, "Holochain did not save it: " + saved.Message);
+            });
+        }
+
+        public Task<string> DeleteAsync(string visitor, string key)
+        {
+            var session = Session(visitor);
+            return UseApiAsync(async () =>
+            {
+                if (!session.Keys.Contains(key ?? "")) throw new SandboxException(404, "No such key.");
+                var deleted = await HoloNETAPI.DeleteDataAsync(visitor + "-" + key);
+                if (!deleted.IsSuccess) throw new SandboxException(502, "Holochain did not delete it: " + deleted.Message);
+                session.Keys.Remove(key);
+                return key;
+            });
+        }
+
+        // ---- the shared board --------------------------------------------------------------------------------------------------
+        public Task<List<object>> ReadBoardAsync() => UseApiAsync(async () =>
+        {
+            var messages = new List<object>();
+            foreach (string key in (await BoardKeysAsync()).OrderByDescending(k => k, StringComparer.Ordinal).Take(20))
+            {
+                var (name, text) = SandboxRules.ReadPost((await HoloNETAPI.LoadSharedDataAsync(Board, key)).Result);
+                messages.Add(new { id = key, name, text });
+            }
+            return messages;
+        });
+
+        public Task<string> PostAsync(string visitor, string name, string text)
+        {
+            Session(visitor);
+            if (SandboxRules.CleanPost(name, text) is not { } post) throw new SandboxException(400, $"A message is 1 to {SandboxRules.MaxBoardText} characters.");
+            return UseApiAsync(async () =>
+            {
+                string key = DateTime.UtcNow.Ticks.ToString("D19") + "-" + Guid.NewGuid().ToString("N")[..4];
+                var saved = await HoloNETAPI.SaveSharedDataAsync(Board, key, post.Name + "|" + post.Text);
+                if (!saved.IsSuccess) throw new SandboxException(502, "Holochain did not save it: " + saved.Message);
+                var keys = await BoardKeysAsync();
+                foreach (string old in keys.OrderBy(k => k, StringComparer.Ordinal).Take(Math.Max(0, keys.Count - SandboxRules.MaxBoardMessages)))
+                    await HoloNETAPI.DeleteSharedDataAsync(Board, old);
+                return key;
+            });
+        }
+
+        private static async Task<List<string>> BoardKeysAsync()
+        {
+            var keys = await HoloNETAPI.ListSharedKeysAsync(Board);
+            return keys.IsSuccess ? keys.Result?.ToList() ?? new List<string>() : throw new SandboxException(502, "Could not read the board: " + keys.Message);
+        }
+
+        // ---- demos and HyperNET runs: both install apps on the conductor, so they share the same few places -----------------------
+        public async Task<string> RunDemoAsync(string visitor, string name)
+        {
+            Session(visitor);
+            if (!Demos.Names.Contains(name)) throw new SandboxException(404, "Unknown demo.");
+            if (!await _demos.WaitAsync(TimeSpan.FromSeconds(1))) throw new SandboxException(429, Busy);
+            Task<string> work = Task.Run(() => Demos.RunAsync(name, _adminUri(), _happPath));
+            _ = work.ContinueWith(t => { _ = t.Exception; _demos.Release(); }, TaskScheduler.Default);       // a slow demo keeps its place until it ends
+            try { return await work.WaitAsync(TimeSpan.FromSeconds(SandboxRules.DemoSeconds)); }
+            catch (TimeoutException) { throw new SandboxException(504, "The demo took too long."); }
+            catch (Exception ex) when (ex is not SandboxException) { throw new SandboxException(502, ex.Message); }
+        }
+
+        private const string Busy = "Two demos are already running. Try again in a moment.";
+
+        public HyperNETRun StartRun(string visitor, int players)
+        {
+            Session(visitor);
+            if (players is < SandboxRules.MinPlayers or > SandboxRules.MaxPlayers)
+                throw new SandboxException(400, $"Choose {SandboxRules.MinPlayers} to {SandboxRules.MaxPlayers} players.");
+            if (!_demos.Wait(0)) throw new SandboxException(429, Busy);
+            var run = new HyperNETRun(visitor, players);
+            _runs[run.Id] = run;
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(SandboxRules.DemoSeconds));
+                    await run.RunAsync(_adminUri(), _happPath, limit.Token);
+                }
+                finally { _demos.Release(); }
+            });
+            return run;
+        }
+
+        /// <summary>Only the visitor who started a run can watch it.</summary>
+        public HyperNETRun FindRun(string visitor, string id) =>
+            id != null && _runs.TryGetValue(id, out var run) && run.Visitor == visitor ? run : throw new SandboxException(404, "No such run.");
+
+        // ---- clean-up ------------------------------------------------------------------------------------------------------------
+        public async Task SweepAsync(DateTime now)
+        {
+            foreach (var (id, run) in _runs)
+                if (run.State is "finished" or "failed" && now - run.Created > TimeSpan.FromMinutes(10)) _runs.TryRemove(id, out _);
+
+            foreach (var (visitor, session) in _sessions)
+            {
+                if (now - session.LastUsed < TimeSpan.FromMinutes(SandboxRules.SessionIdleMinutes)) continue;
+                try
+                {
+                    foreach (string key in session.Keys.ToArray()) await DeleteAsync(visitor, key);
+                    _sessions.TryRemove(visitor, out _);
+                }
+                catch (SandboxException ex) { Console.Error.WriteLine("Sandbox clean-up will be retried: " + ex.Message); }   // the session is kept, so its keys are not forgotten
+            }
+        }
+    }
+}

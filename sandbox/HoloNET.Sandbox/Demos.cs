@@ -1,10 +1,9 @@
-// The four demos the sandbox page can run, one per HoloNET library. They are the same code the dotnet new templates use (templates/shared/HoloNETDemo.cs),
+// The three text demos the sandbox page can run, one each for the HoloNET API, Client and ORM (HyperNET has its own live view: HyperNETRun.cs). They are the same code the dotnet new templates use (templates/shared/HoloNETDemo.cs),
 // run on the sandbox's conductor, and return the text the page shows. Nothing a visitor sends is ever executed: a demo is chosen by name only.
 using System.Text;
 using NextGenSoftware.Holochain.HoloNET.API;
 using NextGenSoftware.Holochain.HoloNET.Client;
 using NextGenSoftware.Holochain.HoloNET.Client.Interfaces;
-using NextGenSoftware.Holochain.HoloNET.HyperNET;
 using NextGenSoftware.Holochain.HoloNET.ORM.Entries;
 
 namespace HoloNETSandbox
@@ -22,7 +21,7 @@ namespace HoloNETSandbox
 
     public static class Demos
     {
-        public static readonly string[] Names = { "api", "client", "orm", "hypernet" };
+        public static readonly string[] Names = { "api", "client", "orm" };
 
         public static string Code(string demo) => demo switch
         {
@@ -48,8 +47,7 @@ namespace HoloNETSandbox
                 case "api": return await ApiAsync();
                 case "client": return await ClientAsync(adminUri, happPath);
                 case "orm": return await OrmAsync(adminUri, happPath);
-                case "hypernet": return await HyperNetAsync(adminUri, happPath);
-                default: return "Unknown demo.";
+                default: throw new ArgumentException("Unknown demo.", nameof(demo));
             }
         }
 
@@ -58,7 +56,8 @@ namespace HoloNETSandbox
         {
             var log = new StringBuilder();
             string key = "demo-" + Guid.NewGuid().ToString("N")[..6];
-            await HoloNETAPI.SaveDataAsync(key + "-greeting", "Hello, Holochain!");
+            var saved = await HoloNETAPI.SaveDataAsync(key + "-greeting", "Hello, Holochain!");
+            if (!saved.IsSuccess) throw new InvalidOperationException("Save failed: " + saved.Message);
             log.AppendLine("greeting = " + (await HoloNETAPI.LoadDataAsync(key + "-greeting")).Result);
             await HoloNETAPI.SaveDataAsync(key + "-visits", 1);
             log.AppendLine("visits = " + (await HoloNETAPI.LoadDataAsync<int>(key + "-visits")).Result);
@@ -81,26 +80,26 @@ namespace HoloNETSandbox
             {
                 admin = new HoloNETClientAdmin(CreateDNA(adminUri));
                 var connected = await admin.ConnectAsync(adminUri);
-                if (!connected.IsConnected) return "Could not connect to the conductor: " + connected.Message;
+                if (!connected.IsConnected) throw new InvalidOperationException("Could not connect to the conductor: " + connected.Message);
                 log.AppendLine("Connected to the conductor.");
                 appId = "sbx-client-" + Guid.NewGuid().ToString("N")[..6];
                 var installed = await admin.InstallEnableSignAttachAndConnectToHappAsync(appId, happPath, "oasis");
-                if (!installed.IsAppConnected) return log + "Could not install the hApp: " + installed.Message;
+                if (!installed.IsAppConnected) throw new InvalidOperationException("Could not install the hApp: " + installed.Message);
                 log.AppendLine("Agent " + installed.AgentPubKey);
                 var created = await installed.HoloNETClientAppAgent.CallZomeFunctionAsync("oasis", "create_entry_avatar", new Dictionary<string, object>
                 {
                     ["id"] = Guid.NewGuid().ToString(), ["username"] = "ada", ["email"] = "ada@example.com", ["first_name"] = "Ada"
                 });
-                log.AppendLine(created.IsError ? "Zome call failed: " + created.Message : "Created an avatar, ActionHash " + created.Records[0].ActionHash);
+                if (created.IsError) throw new InvalidOperationException("Zome call failed: " + created.Message);
+                log.AppendLine("Created an avatar, ActionHash " + created.Records[0].ActionHash);
                 await installed.HoloNETClientAppAgent.DisconnectAsync();
             }
-            catch (Exception ex) { log.AppendLine("HoloNET error: " + ex.Message); }
             finally
             {
                 if (admin != null)
                 {
-                    if (appId != null) await admin.UninstallAppAsync(appId);
-                    await admin.DisconnectAsync();
+                    if (appId != null) await TryAsync("uninstall " + appId, () => admin.UninstallAppAsync(appId));
+                    await TryAsync("disconnect", () => admin.DisconnectAsync());
                 }
             }
             return log.ToString();
@@ -116,82 +115,44 @@ namespace HoloNETSandbox
             {
                 admin = new HoloNETClientAdmin(CreateDNA(adminUri));
                 var connected = await admin.ConnectAsync(adminUri);
-                if (!connected.IsConnected) return "Could not connect to the conductor: " + connected.Message;
+                if (!connected.IsConnected) throw new InvalidOperationException("Could not connect to the conductor: " + connected.Message);
                 appId = "sbx-orm-" + Guid.NewGuid().ToString("N")[..6];
                 var installed = await admin.InstallEnableSignAttachAndConnectToHappAsync(appId, happPath, "oasis");
-                if (!installed.IsAppConnected) return "Could not install the hApp: " + installed.Message;
+                if (!installed.IsAppConnected) throw new InvalidOperationException("Could not install the hApp: " + installed.Message);
                 client = installed.HoloNETClientAppAgent;
 
                 var ada = new Avatar(client) { Id = Guid.NewGuid().ToString(), Username = "ada", Email = "ada@example.com", FirstName = "Ada", Karma = 7 };
                 var saved = await ada.SaveAsync();
-                log.AppendLine(saved.IsError ? "Save failed: " + saved.Message : "Saved " + ada.FirstName + ", ActionHash " + ada.ActionHash);
+                if (saved.IsError) throw new InvalidOperationException("Save failed: " + saved.Message);
+                log.AppendLine("Saved " + ada.FirstName + ", ActionHash " + ada.ActionHash);
                 var loaded = new Avatar(client);
                 await loaded.LoadAsync(ada.ActionHash);
                 loaded.FirstName = "Grace";
                 log.AppendLine("Loaded " + loaded.Username + "; edited, changed? " + loaded.HasEntryChanged());
-                await loaded.SaveAsync();
-                await loaded.DeleteAsync();
+                var updated = await loaded.SaveAsync();
+                if (updated.IsError) throw new InvalidOperationException("Update failed: " + updated.Message);
+                var deleted = await loaded.DeleteAsync();
+                if (deleted.IsError) throw new InvalidOperationException("Delete failed: " + deleted.Message);
                 log.AppendLine("Updated and deleted.");
             }
-            catch (Exception ex) { log.AppendLine("HoloNET error: " + ex.Message); }
             finally
             {
-                if (client != null) await client.DisconnectAsync();
+                if (client != null) await TryAsync("disconnect the app", () => client.DisconnectAsync());
                 if (admin != null)
                 {
-                    if (appId != null) await admin.UninstallAppAsync(appId);
-                    await admin.DisconnectAsync();
+                    if (appId != null) await TryAsync("uninstall " + appId, () => admin.UninstallAppAsync(appId));
+                    await TryAsync("disconnect", () => admin.DisconnectAsync());
                 }
             }
             return log.ToString();
         }
 
-        private static async Task<string> HyperNetAsync(string adminUri, string happPath)
+        /// <summary>Clean-up steps must all be tried, and a failed one must be seen in the log.</summary>
+        internal static async Task TryAsync(string what, Func<Task> action, System.Action then = null)
         {
-            var log = new StringBuilder();
-            HoloNETClientAdmin admin = null;
-            var ids = new List<string>();
-            var sessions = new List<HyperNETSession>();
-            try
-            {
-                admin = new HoloNETClientAdmin(CreateDNA(adminUri));
-                var connected = await admin.ConnectAsync(adminUri);
-                if (!connected.IsConnected) return "Could not connect to the conductor: " + connected.Message;
-                string zone = "zone-" + Guid.NewGuid().ToString("N")[..6];
-                bool received = false;
-                foreach (string name in new[] { "Alice", "Bob" })
-                {
-                    string appId = "sbx-hn-" + name.ToLower() + "-" + Guid.NewGuid().ToString("N")[..6];
-                    var installed = await admin.InstallEnableSignAttachAndConnectToHappAsync(appId, happPath, "oasis");
-                    if (!installed.IsAppConnected) return "Could not install the hApp for " + name + ": " + installed.Message;
-                    ids.Add(appId);
-                    var session = new HyperNETSession(installed.HoloNETClientAppAgent, zone, name, new HyperNETOptions());
-                    string me = name;
-                    session.OnPeerJoined += (s, e) => log.AppendLine($"[{me}] {e.Peer.PlayerName} joined");
-                    session.OnMessage += (s, e) => { log.AppendLine($"[{me}] '{e.Channel}' from {e.From.PlayerName}: {Encoding.UTF8.GetString(e.Payload)}"); received = true; };
-                    sessions.Add(session);
-                    await session.JoinAsync();
-                }
-                for (int i = 0; i < 100 && sessions.Any(s => s.Peers.Count < 1); i++)
-                {
-                    if (i % 20 == 19) foreach (var s in sessions) await s.RefreshPeersAsync();
-                    await Task.Delay(100);
-                }
-                await sessions[0].SendAsync("chat", Encoding.UTF8.GetBytes("hello from Alice"), HyperNETTarget.Zone);
-                for (int i = 0; i < 100 && !received; i++) await Task.Delay(100);
-                log.AppendLine(received ? "Message delivered." : "No message arrived.");
-            }
-            catch (Exception ex) { log.AppendLine("HoloNET error: " + ex.Message); }
-            finally
-            {
-                foreach (var s in sessions) { try { await s.LeaveAsync(); } catch { } s.Dispose(); }
-                if (admin != null)
-                {
-                    foreach (string id in ids) await admin.UninstallAppAsync(id);
-                    await admin.DisconnectAsync();
-                }
-            }
-            return log.ToString();
+            try { await action().WaitAsync(TimeSpan.FromSeconds(15)); }
+            catch (Exception ex) { Console.Error.WriteLine($"Sandbox clean-up: could not {what}: {ex.Message}"); }
+            then?.Invoke();
         }
     }
 }
