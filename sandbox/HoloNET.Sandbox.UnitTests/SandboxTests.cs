@@ -18,6 +18,23 @@ public class SandboxRulesTests
         if (problem == null) Assert.Null(actual); else Assert.Contains(problem, actual);
     }
 
+    [Theory]
+    [InlineData("SqliteError { code: 517, message: database is locked }", 2, 3)]       // works the third time
+    [InlineData("SqliteError { code: 517, message: database is locked }", 99, 6)]      // gives up and returns the error
+    [InlineData("no such file", 99, 1)]
+    public async Task MakesAChangeAgainOnlyWhenTheDatabaseWasLocked(string error, int failures, int expectedAttempts)
+    {
+        int attempts = 0;
+        string result = await SandboxApps.WhenNotLockedAsync(() => Task.FromResult(++attempts <= failures ? error : null), r => r, waitMs: 1);
+        Assert.Equal(expectedAttempts, attempts);
+        Assert.Equal(failures >= expectedAttempts ? error : null, result);
+    }
+
+    [Theory]
+    [InlineData("Name:\tholochain\nVmRSS:\t 1300000 kB\nRssAnon:\t 1253376 kB\nRssFile:\t   46624 kB\n", 1224)]
+    [InlineData("Name:\tholochain\nState:\tZ (zombie)\n", 0)]
+    public void ReadsTheMemoryLinuxCannotTakeBack(string status, long megabytes) => Assert.Equal(megabytes, SandboxConductor.AnonymousMemoryMb(status));
+
     [Fact]
     public void LimitsValueAndKeyLength()
     {

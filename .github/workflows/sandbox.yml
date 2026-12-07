@@ -106,6 +106,41 @@ jobs:
           name: sandbox-page
           path: sandbox/browser-check/screenshots
 
+  # What makes the conductor's memory grow: more agents, more runs or more messages. One thing changes at a time, on one conductor.
+  memory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: docker build -f sandbox/Dockerfile -t holonet-sandbox . && dotnet build sandbox/HoloNET.Sandbox.TestHarness -c Release
+      - name: The same runs over and over
+        run: |
+          docker run -d --name sandbox --memory 6g -p 5000:5000 -e SANDBOX_IDLE_MINUTES=30 -e SANDBOX_CONDUCTOR_MEMORY_MB=5000 holonet-sandbox
+          api=http://127.0.0.1:5000/api/sandbox
+          for i in $(seq 1 60); do curl -sf $api/holonet/status > /dev/null && break; sleep 1; done
+          curl -sf -o /dev/null -H "Authorization: Bearer $(curl -sf -X POST $api/session | jq -r .result.jwtToken)" $api/holonet/data
+          conductor() { docker top sandbox -eo pid,comm | awk '$2 == "holochain" {print $1}'; }
+          first=$(conductor); total=0
+          memory() { echo "MEMORY $1: conductor $(awk '/^RssAnon/ {print int($2 / 1024)}' /proc/$(conductor)/status) MiB, threads $(awk '/^Threads/ {print $2}' /proc/$(conductor)/status), open files $(sudo ls /proc/$(conductor)/fd | wc -l)"; }
+          memory "awake, no players yet"
+          block() { # visitors at once, players in a run, blocks of 4 runs each
+            for n in $(seq 1 $3); do
+              dotnet run --no-build -c Release --project sandbox/HoloNET.Sandbox.TestHarness -- http://127.0.0.1:5000 $1 4 $2
+              total=$(( total + 4 * $1 )); memory "after $total runs (these: $1 at once, $2 players)"
+            done
+          }
+          block 1 2 5
+          block 1 6 5
+          block 1 2 5
+          block 2 6 10
+          sleep 120; memory "two minutes later"
+          [ "$(conductor)" = "$first" ] || { echo "The conductor was replaced on the way"; exit 1; }
+      - if: always()
+        run: docker logs sandbox 2>&1 | grep -vE "^(info|      )" | tail -n 60
+
   # As it runs beside the WEB4 API: on a conductor that is not its own, which is on Holochain's public test network.
   shared-conductor:
     runs-on: ubuntu-latest
@@ -138,7 +173,7 @@ jobs:
           dotnet publish sandbox/HoloNET.Sandbox -c Release -o out
           dotnet build sandbox/HoloNET.Sandbox.TestHarness -c Release
           began=$(date +%s%N)
-          (cd out && SANDBOX_MODE=web4 SANDBOX_CONDUCTOR_VERSION=0.7.1 HOLONET_ADMIN_URI=ws://127.0.0.1:65464 ASPNETCORE_URLS=http://127.0.0.1:5000 exec dotnet HoloNET.Sandbox.dll > ../service.log 2>&1) &
+          (cd out && SANDBOX_MODE=web4 SANDBOX_DEMOS_AT_ONCE=1 SANDBOX_CONDUCTOR_VERSION=0.7.1 HOLONET_ADMIN_URI=ws://127.0.0.1:65464 ASPNETCORE_URLS=http://127.0.0.1:5000 exec dotnet HoloNET.Sandbox.dll > ../service.log 2>&1) &
           for i in $(seq 1 240); do curl -sf http://127.0.0.1:5000/api/sandbox/holonet/status && break; sleep 0.5; done
           echo; echo "ready after $(( ($(date +%s%N) - began) / 1000000 )) ms"
           ps -eo rss,args | grep -E 'holochain|HoloNET.Sandbox.dll' | grep -v grep

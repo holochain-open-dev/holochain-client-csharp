@@ -83,15 +83,29 @@ namespace HoloNETSandbox
         {
             var key = await admin.GenerateAgentPubKeyAsync();
             if (key.IsError) throw new InvalidOperationException("Could not create a Holochain agent: " + key.Message);
-            var app = await admin.InstallAppAsync(appId, _happPath, key.AgentPubKey, network_seed: _seed);
+            var app = await WhenNotLockedAsync(() => admin.InstallAppAsync(appId, _happPath, key.AgentPubKey, network_seed: _seed), a => a.IsError ? a.Message : null);
             if (app.IsError) throw new InvalidOperationException("Could not install the hApp: " + app.Message);
             return await ConnectAsync(admin, appId);
         }
 
         private async Task<InstallEnableSignAttachAndConnectToHappEventArgs> ConnectAsync(HoloNETClientAdmin admin, string appId)
         {
-            var ready = await admin.InstallEnableSignAttachAndConnectToHappAsync(appId, _happPath, "oasis", uninstallhAppIfAlreadyInstalled: false, log: false);
+            var ready = await WhenNotLockedAsync(() => admin.InstallEnableSignAttachAndConnectToHappAsync(appId, _happPath, "oasis", uninstallhAppIfAlreadyInstalled: false, log: false),
+                r => r.IsAppConnected ? null : r.Message);
             return ready.IsAppConnected ? ready : throw new InvalidOperationException("Could not connect to the hApp: " + ready.Message);
+        }
+
+        /// <summary>SQLite's code 517: the conductor wrote something else while this change was being made, so the change was undone and has to be made
+        /// again. Holochain 0.7.1 reports that instead of doing it. Any other error is returned at once.</summary>
+        internal static async Task<T> WhenNotLockedAsync<T>(Func<Task<T>> change, Func<T, string> problem, int waitMs = 100)
+        {
+            for (int attempt = 1; ; attempt++)
+            {
+                var result = await change();
+                if (attempt == 6 || problem(result)?.Contains("code: 517", StringComparison.Ordinal) != true) return result;
+                Console.WriteLine($"The conductor's database was locked (attempt {attempt}).");
+                await Task.Delay(waitMs * attempt);
+            }
         }
 
         /// <summary>Removes what an earlier run left behind and gives the HoloNET API its app.</summary>

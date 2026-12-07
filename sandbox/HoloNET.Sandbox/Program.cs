@@ -35,10 +35,12 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy("api", c => PerMinute(c, 240));
     o.AddPolicy("demo", c => PerMinute(c, 6));
 });
-var conductor = new SandboxConductor(Setting("HOLONET_ADMIN_URI"), Setting("SANDBOX_STATE_DIR", Path.Combine(Path.GetTempPath(), "holonet-sandbox")));
+var conductor = new SandboxConductor(Setting("HOLONET_ADMIN_URI"), Setting("SANDBOX_STATE_DIR", Path.Combine(Path.GetTempPath(), "holonet-sandbox")),
+    int.Parse(Setting("SANDBOX_CONDUCTOR_MEMORY_MB", "2000")));
 var apps = new SandboxApps(() => conductor.AdminUri, happPath);
 OnDemand power = null;
-var sandbox = new SandboxService(apps, () => HostInfo.Read(Setting, conductor.IsOwned), () => power.UseAsync());
+var sandbox = new SandboxService(apps, () => HostInfo.Read(Setting, conductor.IsOwned), () => power.UseAsync(),
+    int.Parse(Setting("SANDBOX_DEMOS_AT_ONCE", SandboxRules.MaxDemosAtOnce.ToString())));
 // Its own conductor runs only while someone uses it. With a conductor someone else runs, whoever started this service decides when it stops.
 TimeSpan? idle = conductor.IsOwned ? TimeSpan.FromMinutes(double.Parse(Setting("SANDBOX_IDLE_MINUTES", SandboxRules.IdleMinutes.ToString()), CultureInfo.InvariantCulture)) : null;
 power = new OnDemand(StartConductorAsync, StopConductorAsync, () => conductor.IsAlive, idle);

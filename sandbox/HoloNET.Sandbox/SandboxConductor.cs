@@ -7,7 +7,7 @@ using NextGenSoftware.Holochain.HoloNET.Client;
 
 namespace HoloNETSandbox
 {
-    public sealed class SandboxConductor(string externalAdminUri, string stateRoot)
+    public sealed class SandboxConductor(string externalAdminUri, string stateRoot, int memoryLimitMb = 2000)
     {
         public const string Version = "0.7.1";
         private Admin _admin;
@@ -53,6 +53,30 @@ namespace HoloNETSandbox
             }
             catch (HoloNETException ex) { problem = ex.Message; }
             if (problem != null) throw new InvalidOperationException($"The sandbox's Holochain conductor did not start: {problem}{Environment.NewLine}What it said: {_admin.Output}");
+            _ = LimitMemoryAsync(_admin);
+        }
+
+        // Over the limit the conductor is stopped, rather than the whole service by the host. The next use starts a fresh one (OnDemand.cs).
+        private async Task LimitMemoryAsync(Admin admin)
+        {
+            while (ReferenceEquals(_admin, admin) && OperatingSystem.IsLinux())
+            {
+                ForEachProcess((process, folder) =>
+                {
+                    long used = AnonymousMemoryMb(File.ReadAllText(Path.Combine(folder, "status")));
+                    if (process.ProcessName != "holochain" || used <= memoryLimitMb) return;
+                    Console.Error.WriteLine($"The sandbox's conductor uses {used} MB, over its limit of {memoryLimitMb} MB, so it is stopped.");
+                    process.Kill();
+                });
+                await Task.Delay(2000);
+            }
+        }
+
+        /// <summary>The memory Linux cannot take back, from /proc/[pid]/status. Not the file cache.</summary>
+        internal static long AnonymousMemoryMb(string status)
+        {
+            string line = status.Split('\n').FirstOrDefault(l => l.StartsWith("RssAnon:", StringComparison.Ordinal));
+            return line == null ? 0 : long.Parse(new string(line.Where(char.IsAsciiDigit).ToArray())) / 1024;
         }
 
         public async Task StopAsync()
@@ -93,7 +117,9 @@ namespace HoloNETSandbox
 
         // If the service was killed, its conductor can outlive it. Every conductor and relay started here has its state folder on its command line.
         // Called when stopping too, so it never counts as stopped while one is still running.
-        private void RemoveProcesses()
+        private void RemoveProcesses() => ForEachProcess((process, _) => { process.Kill(); process.WaitForExit(5000); });
+
+        private void ForEachProcess(Action<Process, string> action)
         {
             if (OperatingSystem.IsLinux())
                 foreach (string folder in Directory.GetDirectories("/proc").Where(d => int.TryParse(Path.GetFileName(d), out _)))
@@ -101,7 +127,7 @@ namespace HoloNETSandbox
                     {
                         string[] command = File.ReadAllText(Path.Combine(folder, "cmdline")).Split('\0');
                         if (Path.GetFileName(command[0]) is "holochain" or LocalRelay.Program && command.Any(a => a.StartsWith(stateRoot + "/", StringComparison.Ordinal)))
-                            using (var process = Process.GetProcessById(int.Parse(Path.GetFileName(folder)))) { process.Kill(); process.WaitForExit(5000); }
+                            using (var process = Process.GetProcessById(int.Parse(Path.GetFileName(folder)))) action(process, folder);
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { /* It has already exited, or belongs to someone else. */ }
         }

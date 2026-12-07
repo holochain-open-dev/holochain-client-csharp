@@ -204,7 +204,7 @@ public class OnDemandConductorTests : IClassFixture<SleepySandboxHost>
         }
 
         await Save(a, "before the crash");
-        foreach (var process in Running()) process.Kill();
+        foreach (var process in Running()) { process.Kill(); await process.WaitForExitAsync(); }
         await Save(a, "after the crash");
     }
 }

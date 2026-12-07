@@ -41,9 +41,9 @@ Standalone, the service does this itself (`OnDemand.cs`). With WEB4, WEB4 starts
 
 - **It never runs code a visitor sends.** The page can only call the fixed operations in `Program.cs`; a demo is chosen by name from a fixed list.
 - **Limits:** keys are 1 to 40 letters, digits, dots, dashes or underscores; values are at most 500 characters; 25 keys per visitor; board messages are 280 characters and the latest 100 are kept.
-- **Rate limits, per address:** 240 requests a minute and 6 demo, comparison or HyperNET runs a minute. At most 2 run at once, each for up to 90 seconds, and there are at most 500 visitors.
+- **Rate limits, per address:** 240 requests a minute and 6 demo, comparison or HyperNET runs a minute. At most 2 run at once (1 beside WEB4), each for up to 90 seconds, and there are at most 500 visitors.
 - **Clean-up:** a visitor's keys are deleted after 30 minutes without use, and everything is when the conductor stops.
-- **A fixed number of agents:** demos and players borrow agents and give them back, at most 12 at once. A conductor keeps some of the memory of every app it removes, so new agents for every run would fill it.
+- **A fixed number of agents:** demos and players borrow agents and give them back, at most 12 at once (6 beside WEB4). A conductor keeps some of the memory of every app it removes, so new agents for every run would fill it.
 - **If the conductor crashes** the next visitor gets a fresh one. If it is there but stops answering, the service stops rather than pretending to work, and whoever runs it starts it again.
 - **It is public and shared:** nothing private belongs in it. The page says so.
 
@@ -62,6 +62,8 @@ Settings, all optional:
 |---|---|---|
 | `HOLONET_ADMIN_URI` | none | Use a conductor that is already running, instead of the service's own. |
 | `SANDBOX_IDLE_MINUTES` | `10` | How long without use before the service stops its own conductor. |
+| `SANDBOX_DEMOS_AT_ONCE` | `2` | Demos and HyperNET runs at the same time. Each can need 6 Holochain agents, about 90 MB of memory each. |
+| `SANDBOX_CONDUCTOR_MEMORY_MB` | `2000` | The service stops its own conductor when it uses more than this (Linux). The next use starts a fresh one. |
 | `SANDBOX_CONDUCTOR_VERSION` | `not known` | That conductor's version, shown with results. |
 | `SANDBOX_MODE` | `standalone` | The mode shown with results. |
 | `SANDBOX_ORIGINS` | none | Other sites whose pages may call the service, separated by commas. |

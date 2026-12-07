@@ -16,7 +16,7 @@ namespace HoloNETSandbox
         private const string Board = "sandbox-board";
         private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(30);
         private readonly SemaphoreSlim _api = new(1, 1);     // the HoloNET API is one static client: one call at a time
-        private readonly SemaphoreSlim _demos = new(SandboxRules.MaxDemosAtOnce, SandboxRules.MaxDemosAtOnce);
+        private readonly SemaphoreSlim _demos;
         private readonly ConcurrentDictionary<string, SandboxSession> _sessions = new();
         private readonly ConcurrentDictionary<string, HyperNETRun> _runs = new();
         private readonly SandboxApps _apps;
@@ -24,7 +24,12 @@ namespace HoloNETSandbox
         private readonly Func<Task<IDisposable>> _use;
 
         /// <param name="use">Starts the conductor if it is stopped, and keeps it running until the answer is disposed.</param>
-        public SandboxService(SandboxApps apps, Func<HostInfo> host, Func<Task<IDisposable>> use) { _apps = apps; _host = host; _use = use; }
+        /// <param name="demosAtOnce">Each place can need an agent for every player, and every agent takes about 90 MB of the conductor's memory.</param>
+        public SandboxService(SandboxApps apps, Func<HostInfo> host, Func<Task<IDisposable>> use, int demosAtOnce = SandboxRules.MaxDemosAtOnce)
+        {
+            _apps = apps; _host = host; _use = use;
+            _demos = new(demosAtOnce, demosAtOnce);
+        }
 
         public int Sessions => _sessions.Count;
 
@@ -182,7 +187,7 @@ namespace HoloNETSandbox
             catch (Exception ex) when (ex is not SandboxException) { throw new SandboxException(502, ex.Message); }
         }
 
-        private const string Busy = "Two demos are already running. Try again in a moment.";
+        private const string Busy = "Every place for a demo is taken. Try again in a moment.";
 
         public async Task<HyperNETRun> StartRunAsync(string visitor, int players)
         {
