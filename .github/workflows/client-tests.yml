@@ -41,12 +41,13 @@ jobs:
         working-directory: holochain-client-csharp
         env:
           LIVE: ${{ github.job == 'live' }}
+          HOLOCHAIN: ${{ matrix.holochain }}
           HOLONET_TEST_DOWNLOAD: 1     # also run the tests that download the real conductor and hc
         run: |
           results=$PWD/results
           if [ "$LIVE" = true ]; then
             mkdir -p "$RUNNER_TEMP/live" && cd "$RUNNER_TEMP/live"
-            release=https://github.com/holochain/holochain/releases/download/holochain-0.7.1
+            release=https://github.com/holochain/holochain/releases/download/holochain-$HOLOCHAIN
             for tool in holochain hc; do curl -fsSL -o $tool $release/$tool-x86_64-unknown-linux-gnu; chmod +x $tool; done
             curl -fsSL -o api.zip https://api.nuget.org/v3-flatcontainer/nextgensoftware.holochain.holonet.api/4.6.2/nextgensoftware.holochain.holonet.api.4.6.2.nupkg
             unzip -jo api.zip content/oasis.happ
@@ -79,10 +80,14 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: client-${{ github.job }}
+          name: client-${{ github.job }}${{ matrix.holochain }}
           path: holochain-client-csharp/results
 
   live:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        holochain: ["0.7.1", "0.7.0"]     # both are bundled in the Embedded packages
     steps: *setup
