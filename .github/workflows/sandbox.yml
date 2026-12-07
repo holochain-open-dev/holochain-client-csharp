@@ -51,7 +51,7 @@ jobs:
       - name: Idle for a minute, before anyone has used it
         run: |
           cat > awake.sh <<'END'
-          docker top sandbox -eo stat,comm | awk '$1 !~ /^Z/' | grep -cE 'holochain|kitsune2'
+          docker top sandbox -eo pid,stat,comm | awk '$2 !~ /^Z/' | grep -cE 'holochain|kitsune2'
           END
           if [ "$(bash awake.sh)" != 0 ]; then echo "The conductor started before anyone used it"; docker top sandbox; exit 1; fi
           used() { docker exec sandbox cat /sys/fs/cgroup/cpu.stat | awk '/^usage_usec/ {print $2}'; }
@@ -61,7 +61,7 @@ jobs:
         run: |
           used() { docker exec sandbox cat /sys/fs/cgroup/cpu.stat | awk '/^usage_usec/ {print $2}'; }
           dotnet build sandbox/HoloNET.Sandbox.TestHarness -c Release
-          memory() { echo "memory $1:" $(docker exec sandbox awk '/^(anon|file|inactive_file|kernel) / {printf "%s %d MiB  ", $1, $2 / 1048576}' /sys/fs/cgroup/memory.stat); docker top sandbox -eo rss,comm; }
+          memory() { echo "memory $1:" $(docker exec sandbox awk '/^(anon|file|inactive_file|kernel) / {printf "%s %d MiB  ", $1, $2 / 1048576}' /sys/fs/cgroup/memory.stat); docker top sandbox -eo pid,rss,comm; }
           memory before; a=$(used); began=$(date +%s); result=0
           dotnet run --no-build -c Release --project sandbox/HoloNET.Sandbox.TestHarness -- http://127.0.0.1:5000 2 || result=1
           seconds=$(( $(date +%s) - began )); b=$(used)
@@ -70,7 +70,7 @@ jobs:
       - name: The most it allows, over and over
         if: ${{ !cancelled() }}
         run: |
-          (while true; do echo "$(date +%T) $(docker top sandbox -eo rss,comm | awk 'NR > 1 {printf "%s %d MiB  ", $2, $1 / 1024}')"; sleep 20; done) > soak.log &
+          (while true; do echo "$(date +%T) $(docker top sandbox -eo pid,rss,comm | awk 'NR > 1 {printf "%s %d MiB  ", $3, $2 / 1024}')"; sleep 20; done) > soak.log &
           sleep 61; result=0
           dotnet run --no-build -c Release --project sandbox/HoloNET.Sandbox.TestHarness -- http://127.0.0.1:5000 2 12 || result=1
           sleep 60; kill %1; cat soak.log
@@ -88,7 +88,7 @@ jobs:
             curl -sf -w ' first answer after %{time_total} s\n' -H "Authorization: Bearer $token" $api/holonet/data
             memory "awake $cycle"
           done
-          asleep; memory "asleep at the end"; docker top sandbox -eo stat,rss,comm
+          asleep; memory "asleep at the end"; docker top sandbox -eo pid,stat,rss,comm
       - name: The page in a browser, at desktop and phone width
         if: ${{ !cancelled() }}
         run: cd sandbox/browser-check && npm install --no-audit --no-fund && npx playwright install --with-deps chromium && sleep 90 && node check.mjs http://127.0.0.1:5000

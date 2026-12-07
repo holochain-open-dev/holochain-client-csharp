@@ -10,6 +10,8 @@ using NextGenSoftware.Holochain.HoloNET.Client.Data.Admin.Requests.Objects;
 
 namespace HoloNETSandbox
 {
+    public sealed record SandboxAgent(string AppId, InstallEnableSignAttachAndConnectToHappEventArgs App);
+
     public sealed class SandboxApps
     {
         public const string Prefix = "sbx-";
@@ -18,7 +20,7 @@ namespace HoloNETSandbox
         private readonly string _seed = "holonet-sandbox-" + Guid.NewGuid().ToString("N");
 
         private readonly SemaphoreSlim _installing = new(1, 1);       // two installs at once can fail with "database is locked"
-        private readonly ConcurrentBag<string> _free = new();
+        private readonly ConcurrentBag<SandboxAgent> _free = new();
         private int _made, _conductor;
 
         public SandboxApps(Func<string> adminUri, string happPath) { _adminUri = adminUri; _happPath = happPath; }
@@ -43,35 +45,37 @@ namespace HoloNETSandbox
             finally { _installing.Release(); }
         }
 
-        /// <summary>An agent nobody else is using, with its app connected. Give it back with <see cref="Return"/>.</summary>
-        public async Task<(string AppId, InstallEnableSignAttachAndConnectToHappEventArgs App)> BorrowAsync(HoloNETClientAdmin admin, CancellationToken token = default)
+        /// <summary>An agent nobody else is using, with its app connected. Give it back with <see cref="Return"/>, still connected: connecting again
+        /// would leave the conductor listening on one more port each time.</summary>
+        public async Task<SandboxAgent> BorrowAsync(HoloNETClientAdmin admin, CancellationToken token = default)
         {
             var borrowing = BorrowNowAsync(admin);
             try { return await borrowing.WaitAsync(token); }
             catch (OperationCanceledException)
             {
-                _ = borrowing.ContinueWith(b => { if (b.IsCompletedSuccessfully) Return(b.Result.AppId); else _ = b.Exception; }, TaskScheduler.Default);
+                _ = borrowing.ContinueWith(b => { if (b.IsCompletedSuccessfully) Return(b.Result); else _ = b.Exception; }, TaskScheduler.Default);
                 throw;
             }
         }
 
-        public void Return(string appId)
+        public void Return(SandboxAgent agent)
         {
-            if (appId.StartsWith(AgentPrefix, StringComparison.Ordinal)) _free.Add(appId);      // not one from a conductor that has been replaced
+            if (agent.AppId.StartsWith(AgentPrefix, StringComparison.Ordinal)) _free.Add(agent);      // not one from a conductor that has been replaced
         }
 
         private string AgentPrefix => $"{Prefix}agent-{_conductor}-";
 
-        private async Task<(string AppId, InstallEnableSignAttachAndConnectToHappEventArgs App)> BorrowNowAsync(HoloNETClientAdmin admin)
+        private async Task<SandboxAgent> BorrowNowAsync(HoloNETClientAdmin admin)
         {
-            if (!_free.TryTake(out string appId))
+            if (!_free.TryTake(out var agent))
             {
-                appId = AgentPrefix + Interlocked.Increment(ref _made);
-                return (appId, await InstallAsync(admin, appId));
+                string appId = AgentPrefix + Interlocked.Increment(ref _made);
+                return new SandboxAgent(appId, await InstallAsync(admin, appId));
             }
+            if (agent.App.HoloNETClientAppAgent.State == System.Net.WebSockets.WebSocketState.Open) return agent;
             await _installing.WaitAsync();
-            try { return (appId, await ConnectAsync(admin, appId)); }
-            catch { Return(appId); throw; }
+            try { return agent with { App = await ConnectAsync(admin, agent.AppId) }; }
+            catch { Return(agent); throw; }
             finally { _installing.Release(); }
         }
 

@@ -58,26 +58,25 @@ namespace HoloNETSandbox
         {
             var log = new StringBuilder();
             HoloNETClientAdmin admin = null;
-            string appId = null;
+            SandboxAgent agent = null;
             try
             {
                 admin = await apps.ConnectAsync();
                 log.AppendLine("Connected to the conductor.");
-                (appId, var installed) = await apps.BorrowAsync(admin);
-                log.AppendLine("Agent " + installed.AgentPubKey);
-                var created = await installed.HoloNETClientAppAgent.CallZomeFunctionAsync("oasis", "create_entry_avatar", new Dictionary<string, object>
+                agent = await apps.BorrowAsync(admin);
+                log.AppendLine("Agent " + agent.App.AgentPubKey);
+                var created = await agent.App.HoloNETClientAppAgent.CallZomeFunctionAsync("oasis", "create_entry_avatar", new Dictionary<string, object>
                 {
                     ["id"] = Guid.NewGuid().ToString(), ["username"] = "ada", ["email"] = "ada@example.com", ["first_name"] = "Ada"
                 });
                 if (created.IsError) throw new InvalidOperationException("Zome call failed: " + created.Message);
                 log.AppendLine("Created an avatar, ActionHash " + created.Records[0].ActionHash);
-                await installed.HoloNETClientAppAgent.DisconnectAsync();
             }
             finally
             {
                 if (admin != null)
                 {
-                    if (appId != null) apps.Return(appId);
+                    if (agent != null) apps.Return(agent);
                     await TryAsync("disconnect", () => admin.DisconnectAsync());
                 }
             }
@@ -88,13 +87,12 @@ namespace HoloNETSandbox
         {
             var log = new StringBuilder();
             HoloNETClientAdmin admin = null;
-            IHoloNETClientAppAgent client = null;
-            string appId = null;
+            SandboxAgent agent = null;
             try
             {
                 admin = await apps.ConnectAsync();
-                (appId, var installed) = await apps.BorrowAsync(admin);
-                client = installed.HoloNETClientAppAgent;
+                agent = await apps.BorrowAsync(admin);
+                var client = agent.App.HoloNETClientAppAgent;
 
                 var ada = new Avatar(client) { Id = Guid.NewGuid().ToString(), Username = "ada", Email = "ada@example.com", FirstName = "Ada", Karma = 7 };
                 var saved = await ada.SaveAsync();
@@ -112,10 +110,9 @@ namespace HoloNETSandbox
             }
             finally
             {
-                if (client != null) await TryAsync("disconnect the app", () => client.DisconnectAsync());
                 if (admin != null)
                 {
-                    if (appId != null) apps.Return(appId);
+                    if (agent != null) apps.Return(agent);
                     await TryAsync("disconnect", () => admin.DisconnectAsync());
                 }
             }

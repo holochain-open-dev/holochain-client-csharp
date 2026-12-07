@@ -49,8 +49,7 @@ namespace HoloNETSandbox
         public async Task RunAsync(SandboxApps apps, CancellationToken token)
         {
             HoloNETClientAdmin admin = null;
-            var appIds = new List<string>();
-            var clients = new List<IHoloNETClientAppAgent>();
+            var agents = new List<SandboxAgent>();
             var sessions = new List<HyperNETSession>();
             try
             {
@@ -59,11 +58,10 @@ namespace HoloNETSandbox
                 string zone = "run-" + Id;
                 foreach (string name in Names.Take(PlayerCount))
                 {
-                    var (appId, installed) = await apps.BorrowAsync(admin, token);
-                    appIds.Add(appId);
-                    clients.Add(installed.HoloNETClientAppAgent);
-                    sessions.Add(Listen(new HyperNETSession(installed.HoloNETClientAppAgent, zone, name, new HyperNETOptions { PeerRefreshInterval = TimeSpan.FromSeconds(1) })));
-                    Add("agent", name, text: installed.AgentPubKey);
+                    var agent = await apps.BorrowAsync(admin, token);
+                    agents.Add(agent);
+                    sessions.Add(Listen(new HyperNETSession(agent.App.HoloNETClientAppAgent, zone, name, new HyperNETOptions { PeerRefreshInterval = TimeSpan.FromSeconds(1) })));
+                    Add("agent", name, text: agent.App.AgentPubKey);
                 }
 
                 lock (_events) State = "running";
@@ -110,8 +108,7 @@ namespace HoloNETSandbox
             {
                 foreach (var session in sessions)
                     await Demos.TryAsync("leave the zone", () => session.IsJoined ? session.LeaveAsync() : Task.CompletedTask, session.Dispose);
-                foreach (var client in clients) await Demos.TryAsync("disconnect a player", () => client.DisconnectAsync());
-                foreach (string id in appIds) apps.Return(id);
+                foreach (var agent in agents) apps.Return(agent);
                 if (admin != null) await Demos.TryAsync("disconnect", () => admin.DisconnectAsync());
             }
         }
