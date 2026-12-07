@@ -77,4 +77,15 @@ async Task<bool> VisitAsync(int number)
         return run.GetProperty("state").GetString() == "finished" && run.GetProperty("messages").GetProperty("expected").GetInt32() == run.GetProperty("messages").GetProperty("received").GetInt32();
     }
     catch (Exception ex) { Console.Error.WriteLine($"[{number}] FAILED {ex.Message}"); return false; }
+    finally
+    {
+        // WEB4 makes a demo avatar for each visitor, so delete this one. The standalone service has none, and answers 404 or 405.
+        if (http.DefaultRequestHeaders.Authorization != null)
+            try
+            {
+                using var deleted = await http.DeleteAsync(baseUrl + "/api/sandbox/session");
+                if (!deleted.IsSuccessStatusCode && (int)deleted.StatusCode is not (404 or 405)) Console.Error.WriteLine($"[{number}] the demo avatar was not deleted: HTTP {(int)deleted.StatusCode}");
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { Console.Error.WriteLine($"[{number}] the demo avatar was not deleted: {ex.Message}"); }
+    }
 }
