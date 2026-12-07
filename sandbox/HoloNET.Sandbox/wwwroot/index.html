@@ -147,7 +147,7 @@ await HoloNETAPI.DeleteDataAsync("greeting");</pre>
         <pre id="hn-log" tabindex="0" aria-label="What happened"></pre>
       </div>
     </div>
-    <p class="note">The map shows the zone as Alice's client sees it: the other players are drawn where their updates told her they are.</p>
+    <p class="note">The map shows the zone as Alice's client sees it: the other players are drawn where their updates told her they are. It is shown at the pace it happened, just over a second behind.</p>
     <pre>var session = new HyperNETSession(client, zone, "Alice", new HyperNETOptions());
 session.OnPeerMoved += (s, e) => Draw(e.Peer.PlayerName, e.Peer.Position);
 session.OnMessage += (s, e) => Show(e.From.PlayerName, e.Payload);
@@ -339,6 +339,12 @@ double? roundTrip = await session.PingAsync(bob);</pre>
     if (e.type === 'error') return e.player + ' reports: ' + e.text;
     return null;
   }
+  function play(e) {
+    if (e.type === 'move') { draw(e.player, e.x, e.y); return; }
+    if (e.type === 'saw-leave' && e.player === names[0] && dots[e.to]) { dots[e.to].remove(); delete dots[e.to]; }
+    var line = describe(e), log = $('hn-log');
+    if (line) { log.textContent += (e.t / 1000).toFixed(2).padStart(6) + ' s  ' + line + '\n'; log.scrollTop = log.scrollHeight; }
+  }
   function figures(run) {
     var body = $('hn-figures'); body.replaceChildren();
     [['Message, one way', run.oneWay], ['Ping, round trip', run.roundTrip]].forEach(function (row) {
@@ -352,17 +358,15 @@ double? roundTrip = await session.PingAsync(bob);</pre>
     var btn = $('hn-run'), log = $('hn-log'); btn.disabled = true; say('hn-err', ''); log.textContent = ''; $('zone').replaceChildren(); $('hn-figures').replaceChildren(); say('hn-messages', ''); dots = {};
     say('hn-state', 'Creating a Holochain agent for each player...');
     try {
-      var id = (await api('POST', 'hypernet', { players: Number($('hn-players').value) })).id, after = 0, run;
+      var id = (await api('POST', 'hypernet', { players: Number($('hn-players').value) })).id, after = 0, run, offset = null, last = Promise.resolve();
       do {
-        await wait(400);
+        await wait(1000);
         run = await api('GET', 'hypernet/' + id + '?after=' + after);
         names = run.players; after += run.events.length;
-        run.events.forEach(function (e) {
-          if (e.type === 'move') { draw(e.player, e.x, e.y); return; }
-          if (e.type === 'saw-leave' && e.player === names[0] && dots[e.to]) { dots[e.to].remove(); delete dots[e.to]; }
-          var line = describe(e); if (line) log.textContent += (e.t / 1000).toFixed(2).padStart(6) + ' s  ' + line + '\n';
-        });
-        if (run.events.length) log.scrollTop = log.scrollHeight;
+        // Events arrive once a second and are shown at the pace they really happened, a little over a second behind.
+        if (offset === null && run.events.length) offset = Date.now() + 1200 - run.events[0].t;
+        run.events.forEach(function (e) { last = wait(Math.max(0, offset + e.t - Date.now())).then(function () { play(e); }); });
+        if (run.state !== 'starting' && run.state !== 'running') await last;
         figures(run);
         say('hn-state', { starting: 'Creating a Holochain agent for each player...', running: 'Live: ' + names.join(', ') + '.', finished: 'Finished. Everyone has left and their agents have been removed.', failed: 'The run failed.' }[run.state]);
       } while (run.state === 'starting' || run.state === 'running');
