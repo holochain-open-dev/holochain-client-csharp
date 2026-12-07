@@ -180,9 +180,9 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         {
             string msg = base.ProcessErrorReceivedFromConductor(response, dataReceivedEventArgs);
 
-            if (response != null && response.id > 0 && _requestTypeLookup != null && _requestTypeLookup.ContainsKey(response.id.ToString()))
+            if (response != null && response.id > 0 && TryGetRequestType(response.id.ToString(), out HoloNETRequestType requestType))
             {
-                switch (_requestTypeLookup[response.id.ToString()])
+                switch (requestType)
                 {
                     case HoloNETRequestType.AdminGenerateAgentPubKey:
                         RaiseAgentPubKeyGeneratedEvent(ProcessResponeError<AgentPubKeyGeneratedCallBackEventArgs>(response, dataReceivedEventArgs, "AdminGenerateAgentPubKey", msg));
@@ -1115,7 +1115,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 
                     try
                     {
-                        args.NetworkStats = Newtonsoft.Json.JsonConvert.DeserializeObject<DumpNetworkStatsResponse>(dataResponse);
+                        args.NetworkStats = DumpNetworkStatsResponse.Parse(dataResponse);
                     }
                     catch (Exception jsonEx)
                     {

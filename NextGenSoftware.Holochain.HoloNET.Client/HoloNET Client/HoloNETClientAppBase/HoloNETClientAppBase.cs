@@ -53,8 +53,8 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         private bool _automaticallyAttemptToGetFromSandboxIfConductorFails;
         private bool _updateDnaHashAndAgentPubKey = true;
         private RequestLookup<string> _roleLookup = new RequestLookup<string>();
-        private RequestLookup<string> _zomeLookup = new RequestLookup<string>();
-        private RequestLookup<string> _funcLookup = new RequestLookup<string>();
+        private Dictionary<string, string> _zomeLookup = new Dictionary<string, string>(); // Used only while holding _requestsLock.
+        private Dictionary<string, string> _funcLookup = new Dictionary<string, string>(); // Used only while holding _requestsLock.
         private RequestLookup<Type> _entryDataObjectTypeLookup = new RequestLookup<Type>();
         private RequestLookup<dynamic> _entryDataObjectLookup = new RequestLookup<dynamic>();
         private RequestLookup<ZomeFunctionCallBack> _callbackLookup = new RequestLookup<ZomeFunctionCallBack>();
@@ -375,7 +375,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
            // _taskCompletionAgentPubKeyAndDnaHashRetrieved = new Dictionary<string, TaskCompletionSource<AgentPubKeyDnaHash>>(); //TODO: Need to init all of these in the code base for each call! ;-)
 
             if (string.IsNullOrEmpty(holochainConductorURI))
-                holochainConductorURI = HoloNETDNA.HolochainConductorAppAgentURI;
+                holochainConductorURI = AddressWhenNoneGiven(HoloNETDNA.HolochainConductorAppAgentURI);
 
             Log($"APP: Connecting To App(Agent) WebSocket...", LogType.Info);
             return await base.ConnectAsync(holochainConductorURI, connectedCallBackMode, retrieveAgentPubKeyAndDnaHashMode, retrieveAgentPubKeyAndDnaHashFromConductor, retrieveAgentPubKeyAndDnaHashFromSandbox, automaticallyAttemptToRetrieveFromConductorIfSandBoxFails, automaticallyAttemptToRetrieveFromSandBoxIfConductorFails, updateHoloNETDNAWithAgentPubKeyAndDnaHashOnceRetrieved);
@@ -417,8 +417,11 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 
             if (clearPendingRequsts)
             {
-                _zomeLookup.Clear();
-                _funcLookup.Clear();
+                lock (_requestsLock)
+                {
+                    _zomeLookup.Clear();
+                    _funcLookup.Clear();
+                }
             }
 
             base.ClearCache(clearPendingRequsts);
@@ -495,16 +498,19 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             try
             {
                 _isAppInterfaceAuthenticated = false;
-                if (_pendingRequests.Count > 0)
-                {
-                    string requests = "";
+                string requests = "";
 
+                lock (_requestsLock)
+                {
                     // _zomeLookup[id] threw for pending non-zome requests, which skipped base.WebSocket_OnDisconnected (so
                     // waiting calls and a waiting DisconnectAsync never completed).
-                    foreach (string id in _pendingRequests.Keys)
+                    foreach (string id in _pendingRequests)
                         //requests = string.Concat(requests, ", id: ", id, "| zome: ", _zomeLookup[id], "| function: ", _funcLookup[id]);
                         requests = string.Concat(requests, ", id: ", id, "| zome: ", GetItemFromCache(id, _zomeLookup), "| function: ", GetItemFromCache(id, _funcLookup));
+                }
 
+                if (requests != "")
+                {
                     e.Reason = $"Error Occured. The WebSocket closed with the following requests still in progress: {requests}. Reason: {e.Reason}";
 
                     //_pendingRequests.Clear();

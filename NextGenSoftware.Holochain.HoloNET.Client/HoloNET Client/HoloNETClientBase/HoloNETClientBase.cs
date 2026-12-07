@@ -36,7 +36,20 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Action<string>> _pendingCompletions = new System.Collections.Concurrent.ConcurrentDictionary<string, Action<string>>();
 
         /// <summary>Registers how to fail the call waiting on <paramref name="completions"/>[<paramref name="id"/>].</summary>
-        protected void TrackPendingCall<T>(string id, RequestLookup<TaskCompletionSource<T>> completions) where T : HoloNETDataReceivedBaseEventArgs, new()
+        private protected void TrackRequest<T>(string id, RequestLookup<TaskCompletionSource<T>> completions) where T : HoloNETDataReceivedBaseEventArgs, new()
+        {
+            _pendingCompletions[id] = reason =>
+            {
+                if (completions.TryGetValue(id, out TaskCompletionSource<T> completion))
+                {
+                    completions.Remove(id);
+                    completion.TrySetResult(new T { EndPoint = EndPoint, Id = id, IsError = true, Message = reason });
+                }
+            };
+        }
+
+        /// <summary>Registers how to fail the call waiting on <paramref name="completions"/>[<paramref name="id"/>], for classes that derive from the client and keep their own calls.</summary>
+        protected void TrackPendingCall<T>(string id, Dictionary<string, TaskCompletionSource<T>> completions) where T : HoloNETDataReceivedBaseEventArgs, new()
         {
             _pendingCompletions[id] = reason =>
             {
@@ -69,7 +82,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         protected static bool IsValidRequestId(string id) => ulong.TryParse(id, out _);
 
         /// <summary>
-        /// Sends the request for a call registered with <see cref="TrackPendingCall"/>; if it can't be sent (not connected,
+        /// Sends the request for a call registered with <see cref="TrackRequest"/>; if it can't be sent (not connected,
         /// invalid id, send error) the call is failed straight away instead of waiting forever.
         /// </summary>
         protected async Task SendTrackedRequestAsync(HoloNETData holoNETData, HoloNETRequestType requestType, string id)
@@ -190,14 +203,32 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 
         protected int _currentId = 0;
         protected MessagePackSerializerOptions messagePackSerializerOptions = MessagePackSerializerOptions.Standard.WithSecurity(MessagePackSecurity.UntrustedData);
-        protected RequestLookup<bool> _pendingRequests = new RequestLookup<bool>();
+        // Calls come from any thread and answers arrive on the WebSocket's. These collections keep the types that derived classes were built against, so the client
+        // only uses them (and the zome and function names) while it holds this lock.
+        private protected readonly object _requestsLock = new object();
+
+        private string _lastAddress;
+        private (string Admin, string App) _settingsAtLastConnect;
+
+        // Connecting again without an address goes back to the conductor last used, unless the addresses in HoloNETDNA have changed since.
+        private protected string AddressWhenNoneGiven(string addressInSettings)
+        {
+            return _lastAddress != null && _settingsAtLastConnect == (HoloNETDNA.HolochainConductorAdminURI, HoloNETDNA.HolochainConductorAppAgentURI) ? _lastAddress : addressInSettings;
+        }
+        protected List<string> _pendingRequests = new List<string>();
         protected bool _connectingAsync = false;
         protected bool _updateDnaHashAndAgentPubKey = true;
         // Shared on purpose (the admin client authorizes credentials that app clients sign with), so it must be thread-safe:
         // concurrent clients writing to a plain Dictionary threw in Dictionary.TryInsert.
         //protected static Dictionary<string, SigningCredentials> _signingCredentialsForCell = new Dictionary<string, SigningCredentials>();
         protected static System.Collections.Concurrent.ConcurrentDictionary<string, SigningCredentials> _signingCredentialsForCell = new System.Collections.Concurrent.ConcurrentDictionary<string, SigningCredentials>();
-        protected RequestLookup<HoloNETRequestType> _requestTypeLookup = new RequestLookup<HoloNETRequestType>();
+        protected Dictionary<string, HoloNETRequestType> _requestTypeLookup = new Dictionary<string, HoloNETRequestType>();
+
+        private protected bool TryGetRequestType(string id, out HoloNETRequestType requestType)
+        {
+            lock (_requestsLock)
+                return _requestTypeLookup.TryGetValue(id, out requestType);
+        }
 
         //[DllImport("Shlwapi.dll", SetLastError = true, CharSet = CharSet.Auto)]
         //static extern uint AssocQueryString(AssocF flags, AssocStr str, string pszAssoc, string pszExtra, [Out] StringBuilder pszOut, ref uint pcchOut);
@@ -532,6 +563,8 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                     holochainConductorURI = EndPoint.AbsoluteUri;
 
                 this.EndPoint = new Uri(holochainConductorURI);
+                _lastAddress = holochainConductorURI;
+                _settingsAtLastConnect = (HoloNETDNA.HolochainConductorAdminURI, HoloNETDNA.HolochainConductorAppAgentURI);
 
                 if (WebSocket.State != WebSocketState.Connecting && WebSocket.State != WebSocketState.Open && WebSocket.State != WebSocketState.Aborted)
                 {
@@ -1018,7 +1051,10 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         public virtual void ClearCache(bool clearPendingRequsts = false)
         {
             if (clearPendingRequsts)
-                _pendingRequests.Clear();
+            {
+                lock (_requestsLock)
+                    _pendingRequests.Clear();
+            }
         }
 
         /// <summary>
@@ -1461,7 +1497,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 
             try
             {
-                if (_pendingRequests.Count > 0)
+                lock (_requestsLock)
                     _pendingRequests.Clear();
 
                 //We need to dispose and nullify the socket in case we want to use it to connect again later.
@@ -1729,7 +1765,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             return result;
         }
    
-        protected virtual string GetItemFromCache(string id, RequestLookup<string> cache)
+        protected virtual string GetItemFromCache(string id, Dictionary<string, string> cache)
         {
             return cache.TryGetValue(id, out string item) ? item : null;
         }

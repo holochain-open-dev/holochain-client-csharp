@@ -6,6 +6,10 @@
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- HoloNET ORM, API and HyperNET are private submodules. Without them (the Client tests workflow, or a checkout without access) the tests use their published
+         packages on top of this Client, which also shows that a package built against the last Client release still runs on this one. -->
+    <HoloNETPublishedVersion Condition="'$(HoloNETPublishedVersion)' == ''">4.6.2</HoloNETPublishedVersion>
+    <UsePublishedPackages Condition="'$(UsePublishedPackages)' == '' And !Exists('..\HoloNET-API\NextGenSoftware.Holochain.HoloNET.API\NextGenSoftware.Holochain.HoloNET.API.csproj')">true</UsePublishedPackages>
   </PropertyGroup>
 
   <ItemGroup>
@@ -29,9 +33,18 @@
     <ProjectReference Include="..\NextGenSoftware.Holochain.HoloNET.Client\NextGenSoftware.Holochain.HoloNET.Client.csproj" />
     <!-- The Client keeps Chaos.NaCl private (its DLL ships inside the Client package), so a project that uses it directly references it. -->
     <ProjectReference Include="..\Chaos.NaCl\Chaos.NaCl.Portable.Standard.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(UsePublishedPackages)' != 'true'">
     <ProjectReference Include="..\NextGenSoftware.Holochain.HoloNET.ORM\NextGenSoftware.Holochain.HoloNET.ORM.csproj" />
     <ProjectReference Include="..\HoloNET-API\NextGenSoftware.Holochain.HoloNET.API\NextGenSoftware.Holochain.HoloNET.API.csproj" />
     <ProjectReference Include="..\NextGenSoftware.Holochain.HoloNET.HyperNET\NextGenSoftware.Holochain.HoloNET.HyperNET.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(UsePublishedPackages)' == 'true'">
+    <PackageReference Include="NextGenSoftware.Holochain.HoloNET.ORM" Version="$(HoloNETPublishedVersion)" />
+    <PackageReference Include="NextGenSoftware.Holochain.HoloNET.API" Version="$(HoloNETPublishedVersion)" />
+    <PackageReference Include="NextGenSoftware.Holochain.HoloNET.HyperNET" Version="$(HoloNETPublishedVersion)" />
   </ItemGroup>
 
 </Project>
