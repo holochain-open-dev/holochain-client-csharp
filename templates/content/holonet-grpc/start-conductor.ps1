@@ -10,7 +10,7 @@ if (Test-Path $sandbox) { Remove-Item -Recurse -Force $sandbox }
 New-Item -ItemType Directory -Path $sandbox | Out-Null
 Push-Location $sandbox
 try {
-    # An in-memory network: everything stays on this machine.
+    # For development only: the configuration hc writes here still names Holochain's public test bootstrap and relay servers, so don't put private data in it.
     'app' | & $hc sandbox --piped -H $holochain create --in-process-lair --root $sandbox network mem | Out-Null
     Write-Host "Holochain conductor starting; admin interface ws://localhost:$Port (Ctrl+C to stop). In another terminal:  dotnet run"
     'app' | & $hc sandbox --piped -H $holochain -f=$Port run 0

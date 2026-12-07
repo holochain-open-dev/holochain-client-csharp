@@ -13,7 +13,7 @@ if (Test-Path $sandbox) { Remove-Item -Recurse -Force $sandbox }
 New-Item -ItemType Directory -Path $sandbox | Out-Null
 Push-Location $sandbox
 try {
-    # An in-memory network: everything stays on this machine (agents on this conductor still reach each other).
+    # For development only: the configuration hc writes here still names Holochain's public test bootstrap and relay servers, so don't put private data in it.
     'examples' | & $hc sandbox --piped -H $holochain create --in-process-lair --root $sandbox network mem | Out-Null
     Write-Host "Holochain $Version conductor starting; admin interface ws://localhost:$Port (Ctrl+C to stop)."
     Write-Host "In another terminal:  dotnet run --project examples/01-Client"
