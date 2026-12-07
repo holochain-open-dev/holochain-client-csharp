@@ -90,7 +90,8 @@ api.MapGet("/status", async () =>
     try { await sandbox.PingAsync(); } catch (SandboxException ex) { message = ex.Message; }
     return Ok(new { ready = message == null, state = message == null ? "running" : "failing", message });
 });
-api.MapGet("/data", async (HttpContext c) => Ok(await sandbox.ListAsync(Visitor(c))));
+// A block body: as a single expression this lambda would also fit RequestDelegate, which throws the answer away.
+api.MapGet("/data", async (HttpContext c) => { return Ok(await sandbox.ListAsync(Visitor(c))); });
 api.MapPut("/data/{key}", async (HttpContext c, string key, SaveRequest body) => Ok(await sandbox.SaveAsync(Visitor(c), key, body?.Value)));
 api.MapDelete("/data/{key}", async (HttpContext c, string key) => Ok(await sandbox.DeleteAsync(Visitor(c), key)));
 api.MapGet("/board", async (HttpContext c) => { Visitor(c); return Ok(await sandbox.ReadBoardAsync()); });

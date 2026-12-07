@@ -50,6 +50,9 @@ async Task<bool> VisitAsync(int number)
         JsonElement run;
         do { await Task.Delay(1000); run = await Call(null, HttpMethod.Get, "holonet/hypernet/" + id); } while (run.GetProperty("state").GetString() is "starting" or "running");
         Console.WriteLine($"[{number}] HyperNET {run.GetProperty("state")} {run.GetProperty("error")} messages {run.GetProperty("messages")} join {run.GetProperty("join")} one-way {run.GetProperty("oneWay")} round trip {run.GetProperty("roundTrip")}");
+        var events = run.GetProperty("events").EnumerateArray().ToList();
+        Console.WriteLine($"[{number}] HyperNET events " + string.Join(", ", events.GroupBy(e => e.GetProperty("type").GetString()).Select(g => g.Key + " " + g.Count())));
+        if (events.Where(e => e.GetProperty("type").GetString() == "move").Select(e => e.GetProperty("player").GetString()).Distinct().Count() != 4) throw new InvalidOperationException("Not every player was seen moving.");
         return run.GetProperty("state").GetString() == "finished" && run.GetProperty("messages").GetProperty("expected").GetInt32() == run.GetProperty("messages").GetProperty("received").GetInt32();
     }
     catch (Exception ex) { Console.Error.WriteLine($"[{number}] FAILED {ex.Message}"); return false; }

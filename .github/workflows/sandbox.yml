@@ -62,8 +62,10 @@ jobs:
           seconds=$(( $(date +%s) - began )); b=$(used)
           echo "in use: $(( (b - a) / 1000 / seconds ))/1000 of one processor over $seconds s, highest memory ever $(( $(docker exec sandbox cat /sys/fs/cgroup/memory.peak) / 1048576 )) MiB"
       - name: The page in a browser, at desktop and phone width
+        if: ${{ !cancelled() }}
         run: cd sandbox/browser-check && npm install --no-audit --no-fund && npx playwright install --with-deps chromium && sleep 61 && node check.mjs http://127.0.0.1:5000
       - name: It talks to no other host
+        if: ${{ !cancelled() }}
         run: |
           pid=$(docker inspect -f '{{.State.Pid}}' sandbox)
           sudo nsenter -t $pid -n ss -tunap
@@ -115,4 +117,4 @@ jobs:
           dotnet run --no-build -c Release --project sandbox/HoloNET.Sandbox.TestHarness -- http://127.0.0.1:5000 2
           ps -eo rss,args | grep -E 'holochain|HoloNET.Sandbox.dll' | grep -v grep
       - if: always()
-        run: tail -50 service.log conductor.log
+        run: tail -n 50 service.log conductor.log

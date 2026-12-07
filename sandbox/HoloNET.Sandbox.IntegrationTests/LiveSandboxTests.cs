@@ -117,10 +117,13 @@ public class LiveSandboxTests : IClassFixture<SandboxHost>
         Assert.True(run.GetProperty("state").GetString() == "finished", run.GetProperty("state") + " " + run.GetProperty("error"));
         var events = run.GetProperty("events").EnumerateArray().ToList();
         int Count(string type) => events.Count(e => e.GetProperty("type").GetString() == type);
+        string seen = string.Join(", ", events.GroupBy(e => e.GetProperty("type").GetString()).Select(g => g.Key + " " + g.Count()))
+            + "; errors: " + string.Join(" | ", events.Where(e => e.GetProperty("type").GetString() == "error").Select(e => e.GetProperty("text").GetString()).Distinct().Take(5))
+            + "; messages " + run.GetProperty("messages") + " one-way " + run.GetProperty("oneWay") + " round trip " + run.GetProperty("roundTrip");
         Assert.Equal(4, Count("join"));
         Assert.Equal(4, Count("leave"));
         Assert.Equal(4, events.Where(e => e.GetProperty("type").GetString() == "agent").Select(e => e.GetProperty("text").GetString()).Distinct().Count());
-        Assert.Equal(4, events.Where(e => e.GetProperty("type").GetString() == "move").Select(e => e.GetProperty("player").GetString()).Distinct().Count());
+        Assert.True(events.Where(e => e.GetProperty("type").GetString() == "move").Select(e => e.GetProperty("player").GetString()).Distinct().Count() == 4, "Alice did not see every player move: " + seen);
         var messages = run.GetProperty("messages");
         Assert.Equal(18, messages.GetProperty("expected").GetInt32());
         Assert.Equal(18, messages.GetProperty("received").GetInt32());
