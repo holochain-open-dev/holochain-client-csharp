@@ -23,30 +23,13 @@ namespace HoloNETSandbox
     {
         public static readonly string[] Names = { "api", "client", "orm" };
 
-        public static string Code(string demo) => demo switch
-        {
-            "api" => "await HoloNETAPI.SaveDataAsync(\"greeting\", \"Hello, Holochain!\");\nstring greeting = (await HoloNETAPI.LoadDataAsync(\"greeting\")).Result;\nawait HoloNETAPI.SaveSharedDataAsync(\"leaderboard\", \"ada\", \"9001\");",
-            "client" => "var admin = new HoloNETClientAdmin(dna);\nawait admin.ConnectAsync(adminUri);\nvar installed = await admin.InstallEnableSignAttachAndConnectToHappAsync(appId, happPath, \"oasis\");\nvar created = await installed.HoloNETClientAppAgent.CallZomeFunctionAsync(\"oasis\", \"create_entry_avatar\", new Dictionary<string, object> { [\"username\"] = \"ada\" });",
-            "orm" => "var ada = new Avatar(client) { Username = \"ada\", FirstName = \"Ada\" };\nawait ada.SaveAsync();      // creates it\nada.FirstName = \"Grace\";   // change tracking\nawait ada.SaveAsync();      // updates it\nawait ada.DeleteAsync();",
-            "hypernet" => "var session = new HyperNETSession(client, zone, \"Alice\", new HyperNETOptions());\nsession.OnMessage += (s, e) => Console.WriteLine(e.From.PlayerName);\nawait session.JoinAsync();\nawait session.SendAsync(\"chat\", bytes, HyperNETTarget.Zone);",
-            _ => null
-        };
-
-        public static HoloNETDNA CreateDNA(string adminUri) => new HoloNETDNA
-        {
-            LogToConsole = false,
-            HolochainConductorAdminURI = adminUri,
-            AutoStartHolochainConductor = false,
-            AutoShutdownHolochainConductor = false
-        };
-
-        public static async Task<string> RunAsync(string demo, string adminUri, string happPath)
+        public static async Task<string> RunAsync(string demo, SandboxApps apps)
         {
             switch (demo)
             {
                 case "api": return await ApiAsync();
-                case "client": return await ClientAsync(adminUri, happPath);
-                case "orm": return await OrmAsync(adminUri, happPath);
+                case "client": return await ClientAsync(apps);
+                case "orm": return await OrmAsync(apps);
                 default: throw new ArgumentException("Unknown demo.", nameof(demo));
             }
         }
@@ -71,20 +54,17 @@ namespace HoloNETSandbox
             return log.ToString();
         }
 
-        private static async Task<string> ClientAsync(string adminUri, string happPath)
+        private static async Task<string> ClientAsync(SandboxApps apps)
         {
             var log = new StringBuilder();
             HoloNETClientAdmin admin = null;
             string appId = null;
             try
             {
-                admin = new HoloNETClientAdmin(CreateDNA(adminUri));
-                var connected = await admin.ConnectAsync(adminUri);
-                if (!connected.IsConnected) throw new InvalidOperationException("Could not connect to the conductor: " + connected.Message);
+                admin = await apps.ConnectAsync();
                 log.AppendLine("Connected to the conductor.");
-                appId = "sbx-client-" + Guid.NewGuid().ToString("N")[..6];
-                var installed = await admin.InstallEnableSignAttachAndConnectToHappAsync(appId, happPath, "oasis");
-                if (!installed.IsAppConnected) throw new InvalidOperationException("Could not install the hApp: " + installed.Message);
+                appId = SandboxApps.Prefix + "client-" + Guid.NewGuid().ToString("N")[..6];
+                var installed = await apps.InstallAsync(admin, appId);
                 log.AppendLine("Agent " + installed.AgentPubKey);
                 var created = await installed.HoloNETClientAppAgent.CallZomeFunctionAsync("oasis", "create_entry_avatar", new Dictionary<string, object>
                 {
@@ -105,7 +85,7 @@ namespace HoloNETSandbox
             return log.ToString();
         }
 
-        private static async Task<string> OrmAsync(string adminUri, string happPath)
+        private static async Task<string> OrmAsync(SandboxApps apps)
         {
             var log = new StringBuilder();
             HoloNETClientAdmin admin = null;
@@ -113,12 +93,9 @@ namespace HoloNETSandbox
             string appId = null;
             try
             {
-                admin = new HoloNETClientAdmin(CreateDNA(adminUri));
-                var connected = await admin.ConnectAsync(adminUri);
-                if (!connected.IsConnected) throw new InvalidOperationException("Could not connect to the conductor: " + connected.Message);
-                appId = "sbx-orm-" + Guid.NewGuid().ToString("N")[..6];
-                var installed = await admin.InstallEnableSignAttachAndConnectToHappAsync(appId, happPath, "oasis");
-                if (!installed.IsAppConnected) throw new InvalidOperationException("Could not install the hApp: " + installed.Message);
+                admin = await apps.ConnectAsync();
+                appId = SandboxApps.Prefix + "orm-" + Guid.NewGuid().ToString("N")[..6];
+                var installed = await apps.InstallAsync(admin, appId);
                 client = installed.HoloNETClientAppAgent;
 
                 var ada = new Avatar(client) { Id = Guid.NewGuid().ToString(), Username = "ada", Email = "ada@example.com", FirstName = "Ada", Karma = 7 };

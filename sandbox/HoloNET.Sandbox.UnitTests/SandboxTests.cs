@@ -52,14 +52,26 @@ public class SandboxRulesTests
         string config = SandboxConductor.Configuration("/state", 1234);
         Assert.Contains("danger_bind_addr: 127.0.0.1", config);
         Assert.DoesNotContain("holochain.org", config);
-        Assert.All(config.Split('\n').Where(l => l.Contains("_url:")), l => Assert.Contains("http://127.0.0.1:", l));
+        Assert.All(config.Split('\n').Where(l => l.Contains("_url:")), l => Assert.Contains("https://127.0.0.1:", l));
+    }
+}
+
+public class HostInfoTests
+{
+    [Fact]
+    public void SaysWhereItRunsAndDoesNotGuess()
+    {
+        var alone = HostInfo.Read((_, otherwise) => otherwise, true);
+        Assert.Equal(("standalone", SandboxConductor.Version, "not known"), (alone.Mode, alone.ConductorVersion, alone.Region));
+        Assert.True(alone.MemoryMb > 0 && alone.Processors > 0);
+        Assert.Equal("not known", HostInfo.Read((_, otherwise) => otherwise, false).ConductorVersion);       // a shared conductor: only what we are told
     }
 }
 
 public class SandboxServiceTests
 {
     private static string Visitor(int i) => i.ToString("x32");
-    private static SandboxService Service() => new(() => "ws://127.0.0.1:1", "missing.happ");
+    private static SandboxService Service() => new(new SandboxApps(() => "ws://127.0.0.1:1", "missing.happ"), () => HostInfo.Read((_, otherwise) => otherwise, true));
 
     [Theory]
     [InlineData(null)]
@@ -95,6 +107,7 @@ public class SandboxServiceTests
         var service = Service();
         service.Open(Visitor(1));
         Assert.Equal(404, (await Assert.ThrowsAsync<SandboxException>(() => service.RunDemoAsync(Visitor(1), "rm"))).Status);
+        foreach (int runs in new[] { 4, 31 }) Assert.Equal(400, (await Assert.ThrowsAsync<SandboxException>(() => service.CompareAsync(Visitor(1), runs))).Status);
         Assert.Equal(400, Assert.Throws<SandboxException>(() => service.StartRun(Visitor(1), 1)).Status);
         Assert.Equal(400, Assert.Throws<SandboxException>(() => service.StartRun(Visitor(1), 7)).Status);
         Assert.Equal(404, Assert.Throws<SandboxException>(() => service.FindRun(Visitor(1), "nope")).Status);

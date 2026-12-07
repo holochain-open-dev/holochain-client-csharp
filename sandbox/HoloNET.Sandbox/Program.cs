@@ -8,16 +8,18 @@ using System.Text;
 using System.Threading.RateLimiting;
 using HoloNETSandbox;
 using Microsoft.AspNetCore.Diagnostics;
-using NextGenSoftware.Holochain.HoloNET.API;
+using Microsoft.AspNetCore.HttpOverrides;
 
 string Setting(string name, string otherwise = null) => Environment.GetEnvironmentVariable(name) is { Length: > 0 } value ? value : otherwise;
 string gatewayToken = Setting("SANDBOX_GATEWAY_TOKEN");
 string happPath = Setting("HOLONET_HAPP_PATH", Path.Combine(AppContext.BaseDirectory, "oasis.happ"));
 
+string[] origins = Setting("SANDBOX_ORIGINS", "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);   // other sites whose pages may call it
+
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 8 * 1024);
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
-    .SetIsOriginAllowed(origin => Uri.TryCreate(origin, UriKind.Absolute, out var uri) && uri.IsLoopback).AllowAnyHeader().AllowAnyMethod()));
+    .SetIsOriginAllowed(origin => origins.Contains(origin) || Uri.TryCreate(origin, UriKind.Absolute, out var uri) && uri.IsLoopback).AllowAnyHeader().AllowAnyMethod()));
 builder.Services.AddRateLimiter(o =>
 {
     o.OnRejected = async (c, token) =>
@@ -32,7 +34,8 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy("demo", c => PerMinute(c, 6));
 });
 var conductor = new SandboxConductor();
-var sandbox = new SandboxService(() => conductor.AdminUri, happPath);
+var apps = new SandboxApps(() => conductor.AdminUri, happPath);
+var sandbox = new SandboxService(apps, () => HostInfo.Read(Setting, conductor.IsOwned));
 builder.Services.AddSingleton(sandbox);
 
 var app = builder.Build();
@@ -42,6 +45,13 @@ app.UseExceptionHandler(errors => errors.Run(async context =>
     context.Response.StatusCode = error is SandboxException known ? known.Status : error is BadHttpRequestException bad ? bad.StatusCode : 502;
     await context.Response.WriteAsJsonAsync(new { isError = true, message = error is SandboxException ? error.Message : "The sandbox could not do that." });
 }));
+if (Setting("SANDBOX_BEHIND_PROXY") == "true")      // the host's proxy adds the caller's address; without a proxy anyone could make one up
+{
+    var forwarded = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor, ForwardLimit = 1 };
+    forwarded.KnownIPNetworks.Clear();
+    forwarded.KnownProxies.Clear();
+    app.UseForwardedHeaders(forwarded);
+}
 app.UseCors();
 if (gatewayToken != null)
     app.Use(async (context, next) =>
@@ -86,14 +96,15 @@ api.MapDelete("/data/{key}", async (HttpContext c, string key) => Ok(await sandb
 api.MapGet("/board", async (HttpContext c) => { Visitor(c); return Ok(await sandbox.ReadBoardAsync()); });
 api.MapPost("/board", async (HttpContext c, BoardPost post) => Ok(await sandbox.PostAsync(Visitor(c), post?.Name, post?.Text)));
 api.MapPost("/demos/{name}", async (HttpContext c, string name) => Ok(new { demo = name, output = await sandbox.RunDemoAsync(Visitor(c), name) })).RequireRateLimiting("demo");
+api.MapPost("/compare", async (HttpContext c, CompareRequest body) => Ok(await sandbox.CompareAsync(Visitor(c), body?.Runs ?? 20))).RequireRateLimiting("demo");
 api.MapPost("/hypernet", (HttpContext c, RunRequest body) => Ok(new { id = sandbox.StartRun(Visitor(c), body?.Players ?? 4).Id })).RequireRateLimiting("demo");
 api.MapGet("/hypernet/{id}", (HttpContext c, string id, int after = 0) => Ok(sandbox.FindRun(Visitor(c), id).Snapshot(after)));
 
 await conductor.StartAsync(Setting("HOLONET_ADMIN_URI"), Setting("SANDBOX_STATE_DIR", Path.Combine(Path.GetTempPath(), "holonet-sandbox")));
 try
 {
-    HoloNETAPI.UseConductor(conductor.AdminUri, logToConsole: false);
-    if (conductor.IsOwned) await sandbox.PingAsync();      // not ready until a real call has gone through the conductor
+    await apps.StartAsync();
+    await sandbox.PingAsync();      // not ready until a real call has gone through the conductor
     if (args.Contains("--check")) { Console.WriteLine("The sandbox's conductor started and answered."); return; }   // used when building an image
     _ = Task.Run(async () =>
     {
@@ -102,21 +113,26 @@ try
         {
             await Task.Delay(TimeSpan.FromMinutes(1));
             await sandbox.SweepAsync(DateTime.UtcNow);
-            if (!conductor.IsOwned) continue;
             try { await sandbox.PingAsync(); failures = 0; }
             catch (Exception ex)
             {
                 Console.Error.WriteLine("Sandbox conductor check failed: " + ex.Message);
-                if (++failures >= 3) { Environment.ExitCode = 1; app.Lifetime.StopApplication(); return; }   // whoever runs this service starts a fresh one
+                // A shared conductor that has stopped takes the sandbox's connections with it, so there is nothing to wait for.
+                if (++failures >= (conductor.IsOwned ? 3 : 1)) { Environment.ExitCode = 1; app.Lifetime.StopApplication(); return; }   // whoever runs this service starts a fresh one
             }
         }
     });
     await app.RunAsync();
 }
-finally { await conductor.StopAsync(); }
+finally
+{
+    if (!conductor.IsOwned) await Demos.TryAsync("remove the sandbox's apps", () => apps.StopAsync());     // its own conductor is deleted whole
+    await conductor.StopAsync();
+}
 
 record SaveRequest(string Value);
 record BoardPost(string Name, string Text);
 record RunRequest(int? Players);
+record CompareRequest(int? Runs);
 
 public partial class Program { }

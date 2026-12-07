@@ -24,46 +24,95 @@ jobs:
         run: dotnet test sandbox/HoloNET.Sandbox.UnitTests -c Release --collect "XPlat Code Coverage" --results-directory results/unit
       - name: Integration tests (real conductor)
         run: dotnet test sandbox/HoloNET.Sandbox.IntegrationTests -c Release --collect "XPlat Code Coverage" --results-directory results/integration --logger "console;verbosity=normal"
-      - name: Harness against the running service, with its memory and network use
-        run: |
-          dotnet build sandbox/HoloNET.Sandbox.TestHarness -c Release
-          dotnet publish sandbox/HoloNET.Sandbox -c Release -o out
-          began=$(date +%s%N)
-          (cd out && ASPNETCORE_URLS=http://127.0.0.1:5000 dotnet HoloNET.Sandbox.dll > ../service.log 2>&1) &
-          for i in $(seq 1 120); do curl -sf http://127.0.0.1:5000/api/sandbox/holonet/status && break; sleep 0.5; done
-          echo; echo "ready after $(( ($(date +%s%N) - began) / 1000000 )) ms"
-          dotnet run --no-build -c Release --project sandbox/HoloNET.Sandbox.TestHarness -- http://127.0.0.1:5000 2
-          (cd sandbox/browser-check && npm install --no-audit --no-fund && npx playwright install --with-deps chromium && sleep 61 && node check.mjs http://127.0.0.1:5000)
-          ps -eo rss,args | grep -E 'holochain|HoloNET.Sandbox.dll' | grep -v grep
-          echo "Sockets the conductor holds that are not on this computer (there should be none open to the internet):"
-          sudo ss -tunap | grep holochain || true
-          if sudo ss -tnp state established | grep holochain | grep -vE '127\.0\.0\.1|\[::1\]|::ffff:127'; then echo "The conductor is talking to another host"; exit 1; fi
-      - if: always()
-        run: cat service.log || true
       - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: sandbox-results
-          path: |
-            results
-            sandbox/browser-check/screenshots
+          path: results
 
-  # Temporary: which network settings does the 0.7.1 conductor accept without a public network?
-  network-settings:
+  # As it runs on its own host: the container, two visitors, the page in a browser, and what it uses.
+  standalone:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
-      - run: |
-          curl -fsSL -o holochain https://github.com/holochain/holochain/releases/download/holochain-0.7.1/holochain-x86_64-unknown-linux-gnu && chmod +x holochain && ./holochain --version
-          try() {
-            name=$1; port=$2; mkdir -p state-$name
-            { printf 'data_root_path: %s\nkeystore:\n  type: lair_server_in_proc\nadmin_interfaces:\n  - driver:\n      type: websocket\n      port: %s\n      danger_bind_addr: 127.0.0.1\n      allowed_origins: "*"\nnetwork:\n' "$PWD/state-$name" "$port"; printf "$3"; } > $name.yaml
-            echo "=== $name"; cat $name.yaml
-            (echo | timeout 40 ./holochain --piped -c $name.yaml > $name.log 2>&1; echo "exit $?" >> $name.log) &
-            opened=no; for i in $(seq 1 60); do (exec 3<>/dev/tcp/127.0.0.1/$port) 2>/dev/null && { opened="after $((i/2)) s"; break; }; sleep 0.5; done
-            echo "admin port open: $opened"; sleep 3; tail -30 $name.log; sudo ss -tunap | grep holochain || true
-            pkill holochain || true; sleep 1
-          }
-          try http-both 40001 '  bootstrap_url: http://127.0.0.1:9/\n  relay_url: http://127.0.0.1:9/\n'
-          try plain-relay 40002 '  bootstrap_url: http://127.0.0.1:9/\n  relay_url: http://127.0.0.1:9/\n  advanced:\n    irohTransport:\n      relayAllowPlainText: true\n'
-          try https-both 40003 '  bootstrap_url: https://127.0.0.1:9/\n  relay_url: https://127.0.0.1:9/\n'
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: docker build -f sandbox/Dockerfile -t holonet-sandbox .
+      - name: Start it
+        run: |
+          docker image inspect holonet-sandbox --format 'image {{.Size}} bytes'
+          began=$(date +%s%N)
+          docker run -d --name sandbox --memory 1g --cpus 2 -p 5000:5000 holonet-sandbox
+          for i in $(seq 1 240); do curl -sf http://127.0.0.1:5000/api/sandbox/holonet/status && break; sleep 0.25; done
+          echo; echo "ready after $(( ($(date +%s%N) - began) / 1000000 )) ms"
+          (while docker stats --no-stream --format '{{.MemUsage}} {{.CPUPerc}}' sandbox; do sleep 1; done) > stats.log 2>/dev/null &
+      - name: Idle for a minute
+        run: |
+          used() { docker exec sandbox cat /sys/fs/cgroup/cpu.stat | awk '/^usage_usec/ {print $2}'; }
+          sleep 15; a=$(used); sleep 60; b=$(used)
+          echo "idle: $(( (b - a) / 60000 ))/1000 of one processor, memory $(docker stats --no-stream --format '{{.MemUsage}}' sandbox)"
+      - name: Two visitors at once
+        run: |
+          used() { docker exec sandbox cat /sys/fs/cgroup/cpu.stat | awk '/^usage_usec/ {print $2}'; }
+          dotnet build sandbox/HoloNET.Sandbox.TestHarness -c Release
+          a=$(used); began=$(date +%s)
+          dotnet run --no-build -c Release --project sandbox/HoloNET.Sandbox.TestHarness -- http://127.0.0.1:5000 2
+          seconds=$(( $(date +%s) - began )); b=$(used)
+          echo "in use: $(( (b - a) / 1000 / seconds ))/1000 of one processor over $seconds s, highest memory ever $(( $(docker exec sandbox cat /sys/fs/cgroup/memory.peak) / 1048576 )) MiB"
+      - name: The page in a browser, at desktop and phone width
+        run: cd sandbox/browser-check && npm install --no-audit --no-fund && npx playwright install --with-deps chromium && sleep 61 && node check.mjs http://127.0.0.1:5000
+      - name: It talks to no other host
+        run: |
+          pid=$(docker inspect -f '{{.State.Pid}}' sandbox)
+          sudo nsenter -t $pid -n ss -tunap
+          if sudo nsenter -t $pid -n ss -tnp state established | grep holochain | grep -vE '127\.0\.0\.1|\[::1\]'; then echo "The conductor is talking to another host"; exit 1; fi
+      - if: always()
+        run: docker logs sandbox 2>&1 | tail -50; sort -h stats.log | tail -3
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sandbox-page
+          path: sandbox/browser-check/screenshots
+
+  # As it runs beside the WEB4 API: on a conductor that is not its own, which is on Holochain's public test network.
+  shared-conductor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Two visitors at once on a shared conductor
+        run: |
+          curl -fsSL -o holochain https://github.com/holochain/holochain/releases/download/holochain-0.7.1/holochain-x86_64-unknown-linux-gnu && chmod +x holochain
+          mkdir state
+          cat > conductor.yaml <<END
+          data_root_path: $PWD/state
+          keystore:
+            type: lair_server_in_proc
+          admin_interfaces:
+            - driver:
+                type: websocket
+                port: 65464
+                danger_bind_addr: 127.0.0.1
+                allowed_origins: "*"
+          network:
+            bootstrap_url: https://dev-test-bootstrap2.holochain.org
+            relay_url: https://use1-1.relay.n0.iroh-canary.iroh.link/
+          END
+          (echo | ./holochain --piped -c conductor.yaml > conductor.log 2>&1) &
+          until (exec 3<>/dev/tcp/127.0.0.1/65464) 2>/dev/null; do sleep 0.5; done
+          dotnet publish sandbox/HoloNET.Sandbox -c Release -o out
+          dotnet build sandbox/HoloNET.Sandbox.TestHarness -c Release
+          began=$(date +%s%N)
+          (cd out && SANDBOX_MODE=web4 HOLONET_ADMIN_URI=ws://127.0.0.1:65464 ASPNETCORE_URLS=http://127.0.0.1:5000 exec dotnet HoloNET.Sandbox.dll > ../service.log 2>&1) &
+          for i in $(seq 1 240); do curl -sf http://127.0.0.1:5000/api/sandbox/holonet/status && break; sleep 0.5; done
+          echo; echo "ready after $(( ($(date +%s%N) - began) / 1000000 )) ms"
+          ps -eo rss,args | grep -E 'holochain|HoloNET.Sandbox.dll' | grep -v grep
+          dotnet run --no-build -c Release --project sandbox/HoloNET.Sandbox.TestHarness -- http://127.0.0.1:5000 2
+          ps -eo rss,args | grep -E 'holochain|HoloNET.Sandbox.dll' | grep -v grep
+      - if: always()
+        run: tail -50 service.log conductor.log

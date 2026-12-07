@@ -16,11 +16,12 @@ namespace HoloNETSandbox
         private static readonly string[] Names = { "Alice", "Bob", "Carol", "Dan", "Erin", "Frank" };
         private const int Steps = 60, StepMs = 100, WorldSize = 100;
         private readonly List<RunEvent> _events = new();
-        private readonly List<double> _delivery = new(), _roundTrip = new();
+        private readonly List<double> _delivery = new(), _roundTrip = new(), _join = new();
         private readonly Stopwatch _clock = Stopwatch.StartNew();
         private int _messagesExpected, _messagesReceived;
 
-        public HyperNETRun(string visitor, int players) { Visitor = visitor; PlayerCount = players; }
+        private readonly HostInfo _host;
+        public HyperNETRun(string visitor, int players, HostInfo host) { Visitor = visitor; PlayerCount = players; _host = host; }
 
         public string Id { get; } = Guid.NewGuid().ToString("N");
         public string Visitor { get; }
@@ -33,10 +34,10 @@ namespace HoloNETSandbox
         {
             lock (_events) return new
             {
-                id = Id, state = State, error = Error, worldSize = WorldSize, players = Names.Take(PlayerCount),
+                id = Id, host = _host, state = State, error = Error, worldSize = WorldSize, players = Names.Take(PlayerCount),
                 events = _events.Skip(Math.Clamp(after, 0, _events.Count)).ToArray(),
                 messages = new { expected = _messagesExpected, received = _messagesReceived },
-                oneWay = LatencySummary.Of(_delivery), roundTrip = LatencySummary.Of(_roundTrip)
+                join = LatencySummary.Of(_join), oneWay = LatencySummary.Of(_delivery), roundTrip = LatencySummary.Of(_roundTrip)
             };
         }
 
@@ -45,7 +46,7 @@ namespace HoloNETSandbox
             lock (_events) _events.Add(new RunEvent(_events.Count, Math.Round(_clock.Elapsed.TotalMilliseconds, 1), type, player, to, text, x, y, ms));
         }
 
-        public async Task RunAsync(string adminUri, string happPath, CancellationToken token)
+        public async Task RunAsync(SandboxApps apps, CancellationToken token)
         {
             HoloNETClientAdmin admin = null;
             var appIds = new List<string>();
@@ -53,17 +54,14 @@ namespace HoloNETSandbox
             var sessions = new List<HyperNETSession>();
             try
             {
-                admin = new HoloNETClientAdmin(Demos.CreateDNA(adminUri));
-                var connected = await admin.ConnectAsync(adminUri).WaitAsync(token);
-                if (!connected.IsConnected) throw new InvalidOperationException("Could not connect to the conductor: " + connected.Message);
+                admin = await apps.ConnectAsync().WaitAsync(token);
 
                 string zone = "run-" + Id;
                 foreach (string name in Names.Take(PlayerCount))
                 {
-                    string appId = "sbx-run-" + name.ToLowerInvariant() + "-" + Id[..8];
+                    string appId = SandboxApps.Prefix + "run-" + name.ToLowerInvariant() + "-" + Id[..8];
                     appIds.Add(appId);
-                    var installed = await admin.InstallEnableSignAttachAndConnectToHappAsync(appId, happPath, "oasis").WaitAsync(token);
-                    if (!installed.IsAppConnected) throw new InvalidOperationException($"Could not create {name}'s Holochain agent: {installed.Message}");
+                    var installed = await apps.InstallAsync(admin, appId).WaitAsync(token);
                     clients.Add(installed.HoloNETClientAppAgent);
                     sessions.Add(Listen(new HyperNETSession(installed.HoloNETClientAppAgent, zone, name, new HyperNETOptions { PeerRefreshInterval = TimeSpan.FromSeconds(1) })));
                     Add("agent", name, text: installed.AgentPubKey);
@@ -72,7 +70,9 @@ namespace HoloNETSandbox
                 lock (_events) State = "running";
                 foreach (var session in sessions)
                 {
+                    long began = Stopwatch.GetTimestamp();
                     if (!await session.JoinAsync().WaitAsync(token)) throw new InvalidOperationException(session.PlayerName + " could not join the zone.");
+                    lock (_events) _join.Add(Stopwatch.GetElapsedTime(began).TotalMilliseconds);
                     Add("join", session.PlayerName);
                 }
                 var deadline = DateTime.UtcNow.AddSeconds(20);

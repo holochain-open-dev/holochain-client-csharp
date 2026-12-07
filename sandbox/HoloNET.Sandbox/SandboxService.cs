@@ -19,10 +19,10 @@ namespace HoloNETSandbox
         private readonly SemaphoreSlim _demos = new(SandboxRules.MaxDemosAtOnce, SandboxRules.MaxDemosAtOnce);
         private readonly ConcurrentDictionary<string, SandboxSession> _sessions = new();
         private readonly ConcurrentDictionary<string, HyperNETRun> _runs = new();
-        private readonly Func<string> _adminUri;
-        private readonly string _happPath;
+        private readonly SandboxApps _apps;
+        private readonly Func<HostInfo> _host;
 
-        public SandboxService(Func<string> adminUri, string happPath) { _adminUri = adminUri; _happPath = happPath; }
+        public SandboxService(SandboxApps apps, Func<HostInfo> host) { _apps = apps; _host = host; }
 
         public int Sessions => _sessions.Count;
 
@@ -137,12 +137,24 @@ namespace HoloNETSandbox
         }
 
         // ---- demos and HyperNET runs: both install apps on the conductor, so they share the same few places -----------------------
-        public async Task<string> RunDemoAsync(string visitor, string name)
+        public Task<string> RunDemoAsync(string visitor, string name)
         {
             Session(visitor);
             if (!Demos.Names.Contains(name)) throw new SandboxException(404, "Unknown demo.");
+            return InAPlaceAsync(() => Demos.RunAsync(name, _apps));
+        }
+
+        public Task<object> CompareAsync(string visitor, int runs)
+        {
+            Session(visitor);
+            if (runs is < Comparison.MinRuns or > Comparison.MaxRuns) throw new SandboxException(400, $"Choose {Comparison.MinRuns} to {Comparison.MaxRuns} runs.");
+            return InAPlaceAsync(() => Comparison.RunAsync(runs, _host(), UseApiAsync));
+        }
+
+        private async Task<T> InAPlaceAsync<T>(Func<Task<T>> operation)
+        {
             if (!await _demos.WaitAsync(TimeSpan.FromSeconds(1))) throw new SandboxException(429, Busy);
-            Task<string> work = Task.Run(() => Demos.RunAsync(name, _adminUri(), _happPath));
+            Task<T> work = Task.Run(operation);
             _ = work.ContinueWith(t => { _ = t.Exception; _demos.Release(); }, TaskScheduler.Default);       // a slow demo keeps its place until it ends
             try { return await work.WaitAsync(TimeSpan.FromSeconds(SandboxRules.DemoSeconds)); }
             catch (TimeoutException) { throw new SandboxException(504, "The demo took too long."); }
@@ -157,14 +169,14 @@ namespace HoloNETSandbox
             if (players is < SandboxRules.MinPlayers or > SandboxRules.MaxPlayers)
                 throw new SandboxException(400, $"Choose {SandboxRules.MinPlayers} to {SandboxRules.MaxPlayers} players.");
             if (!_demos.Wait(0)) throw new SandboxException(429, Busy);
-            var run = new HyperNETRun(visitor, players);
+            var run = new HyperNETRun(visitor, players, _host());
             _runs[run.Id] = run;
             _ = Task.Run(async () =>
             {
                 try
                 {
                     using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(SandboxRules.DemoSeconds));
-                    await run.RunAsync(_adminUri(), _happPath, limit.Token);
+                    await run.RunAsync(_apps, limit.Token);
                 }
                 finally { _demos.Release(); }
             });

@@ -45,10 +45,11 @@ async Task<bool> VisitAsync(int number)
         if (!(await Call("read the board", HttpMethod.Get, "holonet/board")).EnumerateArray().Any(m => m.GetProperty("text").GetString() == "test " + mark))
             throw new InvalidOperationException("The board message did not appear.");
         foreach (string demo in new[] { "api", "client", "orm" }) await Call(demo + " demo", HttpMethod.Post, "holonet/demos/" + demo);
+        Console.WriteLine($"[{number}] comparison " + await Call("compare", HttpMethod.Post, "holonet/compare", new { runs = 20 }));
         string id = (await Call("start HyperNET", HttpMethod.Post, "holonet/hypernet", new { players = 4 })).GetProperty("id").GetString();
         JsonElement run;
         do { await Task.Delay(1000); run = await Call(null, HttpMethod.Get, "holonet/hypernet/" + id); } while (run.GetProperty("state").GetString() is "starting" or "running");
-        Console.WriteLine($"[{number}] HyperNET {run.GetProperty("state")} {run.GetProperty("error")} messages {run.GetProperty("messages")} one-way {run.GetProperty("oneWay")} round trip {run.GetProperty("roundTrip")}");
+        Console.WriteLine($"[{number}] HyperNET {run.GetProperty("state")} {run.GetProperty("error")} messages {run.GetProperty("messages")} join {run.GetProperty("join")} one-way {run.GetProperty("oneWay")} round trip {run.GetProperty("roundTrip")}");
         return run.GetProperty("state").GetString() == "finished" && run.GetProperty("messages").GetProperty("expected").GetInt32() == run.GetProperty("messages").GetProperty("received").GetInt32();
     }
     catch (Exception ex) { Console.Error.WriteLine($"[{number}] FAILED {ex.Message}"); return false; }

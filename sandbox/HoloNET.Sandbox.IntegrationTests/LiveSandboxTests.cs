@@ -2,8 +2,13 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using HoloNETSandbox;
 using Microsoft.AspNetCore.Mvc.Testing;
+using NextGenSoftware.Holochain.HoloNET.Client;
+using NextGenSoftware.Holochain.HoloNET.Client.Data.Admin.Requests.Objects;
 using Xunit;
+
+[assembly: CollectionBehavior(DisableTestParallelization = true)]     // the HoloNET API is one static client per process
 
 public sealed class SandboxHost : IDisposable
 {
@@ -81,6 +86,25 @@ public class LiveSandboxTests : IClassFixture<SandboxHost>
     }
 
     [Fact]
+    public async Task TheComparisonMeasuresRealCallsAndSaysWhere()
+    {
+        using var a = _host.Client(_a);
+        var result = await Result(a.PostAsJsonAsync(Base + "compare", new { runs = 5 }));
+        Assert.Equal(new[] { "save", "load", "delete" }, result.GetProperty("operations").EnumerateArray().Select(o => o.GetProperty("name").GetString()));
+        Assert.All(result.GetProperty("operations").EnumerateArray(), o =>
+        {
+            Assert.Equal(0, o.GetProperty("errors").GetInt32());
+            Assert.Equal(5, o.GetProperty("ms").GetProperty("samples").GetInt32());
+            Assert.True(o.GetProperty("ms").GetProperty("medianMs").GetDouble() > 0);
+        });
+        var host = result.GetProperty("host");
+        Assert.Equal("standalone", host.GetProperty("mode").GetString());
+        Assert.Equal("0.7.1", host.GetProperty("conductorVersion").GetString());
+        Assert.True(host.GetProperty("processors").GetInt32() > 0 && host.GetProperty("memoryMb").GetInt64() > 0);
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsJsonAsync(Base + "compare", new { runs = 1000 })).StatusCode);
+    }
+
+    [Fact]
     public async Task HyperNETPlayersJoinMoveMessageAndLeave()
     {
         using var a = _host.Client(_a); using var b = _host.Client(_b);
@@ -102,6 +126,7 @@ public class LiveSandboxTests : IClassFixture<SandboxHost>
         Assert.Equal(18, messages.GetProperty("received").GetInt32());
         Assert.True(run.GetProperty("oneWay").GetProperty("medianMs").GetDouble() > 0);
         Assert.True(run.GetProperty("roundTrip").GetProperty("samples").GetInt32() > 0);
+        Assert.Equal(4, run.GetProperty("join").GetProperty("samples").GetInt32());
     }
 
     [Fact]
@@ -119,4 +144,40 @@ public class LiveSandboxTests : IClassFixture<SandboxHost>
         for (int i = 0; i < 7; i++) last = (await flood.PostAsync(Base + "demos/unknown", null)).StatusCode;
         Assert.Equal(HttpStatusCode.TooManyRequests, last);
     }
+}
+
+public class SharedConductorTests
+{
+    /// <summary>On a conductor it shares, the sandbox works beside another app, clears what an earlier run left, and removes only its own apps.</summary>
+    [Fact]
+    public async Task LeavesOtherAppsOnASharedConductorAlone()
+    {
+        string happ = Path.Combine(AppContext.BaseDirectory, "oasis.happ"), state = Path.Combine(Path.GetTempPath(), "holonet-shared-" + Guid.NewGuid().ToString("N")[..8]);
+        var conductor = new SandboxConductor();
+        await conductor.StartAsync(null, state);
+        try
+        {
+            var earlier = new SandboxApps(() => conductor.AdminUri, happ);
+            var admin = await earlier.ConnectAsync();
+            var other = await admin.InstallEnableSignAttachAndConnectToHappAsync("someone-elses-app", happ, "oasis", log: false);
+            Assert.True(other.IsAppConnected, other.Message);
+            var left = await earlier.InstallAsync(admin, "sbx-left-behind");
+
+            var apps = new SandboxApps(() => conductor.AdminUri, happ);
+            var mine = await apps.InstallAsync(admin, "sbx-other-seed");
+            Assert.NotEqual(other.DnaHash, left.DnaHash);       // a different network seed is a different Holochain network
+            Assert.NotEqual(left.DnaHash, mine.DnaHash);
+            await Assert.ThrowsAsync<ArgumentException>(() => apps.InstallAsync(admin, "not-ours"));
+
+            await apps.StartAsync();
+            Assert.Equal(new[] { "sbx-api", "someone-elses-app" }, await AppIds(admin));
+            await apps.StopAsync();
+            Assert.Equal(new[] { "someone-elses-app" }, await AppIds(admin));
+            await admin.DisconnectAsync();
+        }
+        finally { await conductor.StopAsync(); }
+    }
+
+    private static async Task<string[]> AppIds(HoloNETClientAdmin admin) =>
+        (await admin.ListAppsAsync(AppStatusFilter.All)).Apps.Select(a => a.installed_app_id).OrderBy(id => id, StringComparer.Ordinal).ToArray();
 }

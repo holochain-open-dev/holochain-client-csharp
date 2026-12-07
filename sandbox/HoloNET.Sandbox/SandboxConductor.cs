@@ -9,6 +9,7 @@ namespace HoloNETSandbox
 {
     public sealed class SandboxConductor
     {
+        public const string Version = "0.7.1";
         private Admin _admin;
         private string _state;
 
@@ -31,7 +32,7 @@ namespace HoloNETSandbox
                 HolochainConductorMode = HolochainConductorModeEnum.UseSystemGlobal,
                 HolochainConductorAdminURI = AdminUri,
                 HolochainConductorConfigPath = config,
-                HolochainConductorVersion = "0.7.1",
+                HolochainConductorVersion = Version,
                 AutoStartHolochainConductor = true,
                 AutoShutdownHolochainConductor = true,
                 AutoDownloadConductor = true,
@@ -60,7 +61,7 @@ namespace HoloNETSandbox
 
         private sealed class Admin(HoloNETDNA dna) : HoloNETClientAdmin(dna) { public string Output => GetConductorOutput(); }
 
-        // Both network addresses are closed local ports: agents on this conductor find each other inside it, and nothing a visitor saves can leave the host.
+        // Both network addresses are closed local ports (https, because Holochain refuses a plain-text relay): agents on this conductor find each other inside it, and nothing a visitor saves can leave the host.
         internal static string Configuration(string state, int port) => $"""
             tracing_override: "warn"
             data_root_path: '{state}'
@@ -73,8 +74,8 @@ namespace HoloNETSandbox
                   danger_bind_addr: 127.0.0.1
                   allowed_origins: "*"
             network:
-              bootstrap_url: http://127.0.0.1:9/
-              relay_url: http://127.0.0.1:9/
+              bootstrap_url: https://127.0.0.1:9/
+              relay_url: https://127.0.0.1:9/
             """;
 
         // If the service was killed, its conductor can outlive it. Every conductor started here has its state folder on its command line.
