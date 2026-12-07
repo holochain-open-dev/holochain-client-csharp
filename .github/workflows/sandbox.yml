@@ -47,3 +47,23 @@ jobs:
           path: |
             results
             sandbox/browser-check/screenshots
+
+  # Temporary: which network settings does the 0.7.1 conductor accept without a public network?
+  network-settings:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          curl -fsSL -o holochain https://github.com/holochain/holochain/releases/download/holochain-0.7.1/holochain-x86_64-unknown-linux-gnu && chmod +x holochain && ./holochain --version
+          try() {
+            name=$1; port=$2; mkdir -p state-$name
+            { printf 'data_root_path: %s\nkeystore:\n  type: lair_server_in_proc\nadmin_interfaces:\n  - driver:\n      type: websocket\n      port: %s\n      danger_bind_addr: 127.0.0.1\n      allowed_origins: "*"\nnetwork:\n' "$PWD/state-$name" "$port"; printf "$3"; } > $name.yaml
+            echo "=== $name"; cat $name.yaml
+            (echo | timeout 40 ./holochain --piped -c $name.yaml > $name.log 2>&1; echo "exit $?" >> $name.log) &
+            opened=no; for i in $(seq 1 60); do (exec 3<>/dev/tcp/127.0.0.1/$port) 2>/dev/null && { opened="after $((i/2)) s"; break; }; sleep 0.5; done
+            echo "admin port open: $opened"; sleep 3; tail -30 $name.log; sudo ss -tunap | grep holochain || true
+            pkill holochain || true; sleep 1
+          }
+          try http-both 40001 '  bootstrap_url: http://127.0.0.1:9/\n  relay_url: http://127.0.0.1:9/\n'
+          try plain-relay 40002 '  bootstrap_url: http://127.0.0.1:9/\n  relay_url: http://127.0.0.1:9/\n  advanced:\n    irohTransport:\n      relayAllowPlainText: true\n'
+          try https-both 40003 '  bootstrap_url: https://127.0.0.1:9/\n  relay_url: https://127.0.0.1:9/\n'

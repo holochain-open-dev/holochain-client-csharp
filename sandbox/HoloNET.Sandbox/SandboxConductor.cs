@@ -9,7 +9,7 @@ namespace HoloNETSandbox
 {
     public sealed class SandboxConductor
     {
-        private HoloNETClientAdmin _admin;
+        private Admin _admin;
         private string _state;
 
         public string AdminUri { get; private set; }
@@ -26,7 +26,7 @@ namespace HoloNETSandbox
             AdminUri = $"ws://127.0.0.1:{port}";
             string config = Path.Combine(_state, "conductor-config.yaml");
             await File.WriteAllTextAsync(config, Configuration(_state, port));
-            _admin = new HoloNETClientAdmin(new HoloNETDNA
+            _admin = new Admin(new HoloNETDNA
             {
                 HolochainConductorMode = HolochainConductorModeEnum.UseSystemGlobal,
                 HolochainConductorAdminURI = AdminUri,
@@ -39,9 +39,14 @@ namespace HoloNETSandbox
                 LogToConsole = false,
                 LogToFile = false
             });
-            var connected = await _admin.ConnectAsync(AdminUri);
-            if (connected == null || connected.IsError || !connected.IsConnected)
-                throw new InvalidOperationException("The sandbox's Holochain conductor did not start: " + connected?.Message);
+            string problem;
+            try
+            {
+                var connected = await _admin.ConnectAsync(AdminUri);
+                problem = connected is { IsError: false, IsConnected: true } ? null : connected?.Message ?? "no answer";
+            }
+            catch (HoloNETException ex) { problem = ex.Message; }
+            if (problem != null) throw new InvalidOperationException($"The sandbox's Holochain conductor did not start: {problem}{Environment.NewLine}What it said: {_admin.Output}");
         }
 
         public async Task StopAsync()
@@ -52,6 +57,8 @@ namespace HoloNETSandbox
                 try { Directory.Delete(_state, true); }
                 catch (IOException ex) { Console.Error.WriteLine("The conductor's files are left for the next start to delete: " + ex.Message); }
         }
+
+        private sealed class Admin(HoloNETDNA dna) : HoloNETClientAdmin(dna) { public string Output => GetConductorOutput(); }
 
         // Both network addresses are closed local ports: agents on this conductor find each other inside it, and nothing a visitor saves can leave the host.
         internal static string Configuration(string state, int port) => $"""
