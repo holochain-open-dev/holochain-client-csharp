@@ -33,7 +33,7 @@ jobs:
   # As it runs on its own host: the container, two visitors, the page in a browser, and what it uses.
   standalone:
     runs-on: ubuntu-24.04     # the newest Ubuntu this Playwright can install a browser on
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -44,7 +44,7 @@ jobs:
         run: |
           docker image inspect holonet-sandbox --format 'image {{.Size}} bytes'
           began=$(date +%s%N)
-          docker run -d --name sandbox --memory 1g --cpus 2 -p 5000:5000 holonet-sandbox
+          docker run -d --name sandbox --memory 3g --cpus 2 -p 5000:5000 holonet-sandbox
           for i in $(seq 1 240); do curl -sf http://127.0.0.1:5000/api/sandbox/holonet/status && break; sleep 0.25; done
           echo; echo "ready after $(( ($(date +%s%N) - began) / 1000000 )) ms"
           (while docker stats --no-stream --format '{{.MemUsage}} {{.CPUPerc}}' sandbox; do sleep 1; done) > stats.log 2>/dev/null &
@@ -63,6 +63,15 @@ jobs:
           seconds=$(( $(date +%s) - began )); b=$(used)
           echo "in use: $(( (b - a) / 1000 / seconds ))/1000 of one processor over $seconds s, highest memory ever $(( $(docker exec sandbox cat /sys/fs/cgroup/memory.peak) / 1048576 )) MiB"
           memory after; sleep 60; memory "a minute later"; exit $result
+      - name: The most it allows, over and over
+        if: ${{ !cancelled() }}
+        run: |
+          (while true; do echo "$(date +%T) $(docker top sandbox -eo rss,comm | awk 'NR > 1 {printf "%s %d MiB  ", $2, $1 / 1024}')"; sleep 20; done) > soak.log &
+          sleep 61; result=0
+          dotnet run --no-build -c Release --project sandbox/HoloNET.Sandbox.TestHarness -- http://127.0.0.1:5000 2 12 || result=1
+          sleep 60; kill %1; cat soak.log
+          echo "highest memory ever $(( $(docker exec sandbox cat /sys/fs/cgroup/memory.peak) / 1048576 )) MiB (with the file cache)"
+          docker exec sandbox cat /sys/fs/cgroup/memory.events; exit $result
       - name: The page in a browser, at desktop and phone width
         if: ${{ !cancelled() }}
         run: cd sandbox/browser-check && npm install --no-audit --no-fund && npx playwright install --with-deps chromium && sleep 61 && node check.mjs http://127.0.0.1:5000
@@ -83,7 +92,7 @@ jobs:
   # As it runs beside the WEB4 API: on a conductor that is not its own, which is on Holochain's public test network.
   shared-conductor:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -119,5 +128,18 @@ jobs:
           dotnet run --no-build -c Release --project sandbox/HoloNET.Sandbox.TestHarness -- http://127.0.0.1:5000 2 || result=1
           ps -eo rss,args | grep -E 'holochain|HoloNET.Sandbox.dll' | grep -v grep
           exit ${result:-0}
+      - name: The most it allows, over and over, then the conductor is killed
+        if: ${{ !cancelled() }}
+        run: |
+          memory() { echo "$(date +%T) $(ps -eo rss,args | grep -E 'holochain --piped|HoloNET.Sandbox.dll' | grep -v grep | awk '{printf "%s %d MiB  ", $2, $1 / 1024}')"; }
+          (while true; do memory; sleep 20; done) > soak.log &
+          sleep 61; result=0
+          dotnet run --no-build -c Release --project sandbox/HoloNET.Sandbox.TestHarness -- http://127.0.0.1:5000 2 12 || result=1
+          sleep 60; kill %1; cat soak.log
+          pkill -9 -x holochain; began=$(date +%s)
+          curl -s -m 60 -w ' HTTP %{http_code} after %{time_total} s
+' http://127.0.0.1:5000/api/sandbox/holonet/status
+          for i in $(seq 1 150); do pgrep -f HoloNET.Sandbox.dll > /dev/null || { echo "the service stopped itself after $(( $(date +%s) - began )) s"; exit $result; }; sleep 1; done
+          echo "The service kept running without its conductor"; exit 1
       - if: always()
         run: tail -n 50 service.log conductor.log

@@ -1,5 +1,6 @@
 // Uses a running sandbox exactly as the page does, with a few visitors at once, and prints what happened and how long it took.
-//   dotnet run --project sandbox/HoloNET.Sandbox.TestHarness -- [base URL] [visitors 1-4]
+//   dotnet run --project sandbox/HoloNET.Sandbox.TestHarness -- [base URL] [visitors 1-4] [HyperNET runs each]
+// With a third argument each visitor only repeats HyperNET runs of 6 players, to see whether joining and leaving over and over uses more and more memory.
 // The base URL is the local service by default, or https://dev.api.web4.oasisomniverse.one for the one the live page uses. Exit code 1 if anything failed.
 using System.Diagnostics;
 using System.Net.Http.Json;
@@ -7,6 +8,7 @@ using System.Text.Json;
 
 string baseUrl = (args.Length > 0 ? args[0] : "http://localhost:5000").TrimEnd('/');
 int visitors = Math.Clamp(args.Length > 1 ? int.Parse(args[1]) : 1, 1, 4);
+int cycles = args.Length > 2 ? int.Parse(args[2]) : 0;
 bool[] passed = await Task.WhenAll(Enumerable.Range(1, visitors).Select(VisitAsync));
 Console.WriteLine($"{passed.Count(p => p)}/{visitors} visitors completed everything");
 return passed.All(p => p) ? 0 : 1;
@@ -36,6 +38,19 @@ async Task<bool> VisitAsync(int number)
     {
         var session = await Call("session", HttpMethod.Post, "session");
         http.DefaultRequestHeaders.Authorization = new("Bearer", session.GetProperty("jwtToken").GetString());
+        if (cycles > 0)
+        {
+            for (int cycle = 1; cycle <= cycles; cycle++)
+            {
+                string each = (await Call(null, HttpMethod.Post, "holonet/hypernet", new { players = 6 })).GetProperty("id").GetString();
+                JsonElement done;
+                do { await Task.Delay(1000); done = await Call(null, HttpMethod.Get, "holonet/hypernet/" + each + "?after=100000"); } while (done.GetProperty("state").GetString() is "starting" or "running");
+                var counted = done.GetProperty("messages");
+                Console.WriteLine($"[{number}] run {cycle}: {done.GetProperty("state")} {done.GetProperty("error")} messages {counted} join {done.GetProperty("join")} one-way {done.GetProperty("oneWay")}");
+                if (done.GetProperty("state").GetString() != "finished" || counted.GetProperty("expected").GetInt32() != counted.GetProperty("received").GetInt32()) return false;
+            }
+            return true;
+        }
         string mark = Guid.NewGuid().ToString("N")[..8];
         await Call("save", HttpMethod.Put, "holonet/data/greeting", new { value = mark });
         var items = await Call("load", HttpMethod.Get, "holonet/data");

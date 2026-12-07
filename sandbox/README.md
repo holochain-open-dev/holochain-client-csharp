@@ -76,7 +76,7 @@ docker run -p 5000:5000 holonet-sandbox
 ```bash
 dotnet test sandbox/HoloNET.Sandbox.UnitTests                # rules and arithmetic, no conductor
 dotnet test sandbox/HoloNET.Sandbox.IntegrationTests         # every feature against a real conductor
-dotnet run --project sandbox/HoloNET.Sandbox.TestHarness -- http://localhost:5000 2     # two visitors against a running service
+dotnet run --project sandbox/HoloNET.Sandbox.TestHarness -- http://localhost:5000 2     # two visitors against a running service; a third number repeats HyperNET runs that many times
 cd sandbox/browser-check && npm install && npx playwright install chromium && node check.mjs http://localhost:5000
 ```
 
