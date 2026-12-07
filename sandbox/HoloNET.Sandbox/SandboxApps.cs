@@ -101,9 +101,9 @@ namespace HoloNETSandbox
             return ready.IsAppConnected ? ready : throw new InvalidOperationException("Could not connect to the hApp: " + ready.Message);
         }
 
-        private static bool IsLocked(string problem) => problem?.Contains("code: 517", StringComparison.Ordinal) == true;
+        private static bool IsLocked(string problem) => problem?.Contains("database is locked", StringComparison.Ordinal) == true;
 
-        /// <summary>SQLite's code 517: the conductor wrote something else while this change was being made, so the change was undone and has to be made
+        /// <summary>SQLite's codes 5 and 517: the conductor was writing something else when this change was made, so the change was undone and has to be made
         /// again. Holochain 0.7.1 reports that instead of doing it. Any other error is returned at once.</summary>
         internal static async Task<T> WhenNotLockedAsync<T>(Func<Task<T>> change, Func<T, string> problem, int waitMs = 100)
         {

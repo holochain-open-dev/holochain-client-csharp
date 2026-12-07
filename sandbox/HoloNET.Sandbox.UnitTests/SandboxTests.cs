@@ -21,7 +21,7 @@ public class SandboxRulesTests
 
     [Theory]
     [InlineData("SqliteError { code: 517, message: database is locked }", 2, 3)]       // works the third time
-    [InlineData("SqliteError { code: 517, message: database is locked }", 99, 6)]      // gives up and returns the error
+    [InlineData("SqliteError { code: 5, message: database is locked }", 99, 6)]      // gives up and returns the error
     [InlineData("no such file", 99, 1)]
     public async Task MakesAChangeAgainOnlyWhenTheDatabaseWasLocked(string error, int failures, int expectedAttempts)
     {
@@ -35,7 +35,7 @@ public class SandboxRulesTests
     public async Task MakesAChangeAgainWhenHoloNETThrowsThatTheDatabaseWasLocked()
     {
         int attempts = 0;
-        Assert.Equal("done", await SandboxApps.WhenNotLockedAsync(() => ++attempts < 3 ? throw new HoloNETException("SqliteError { code: 517 }") : Task.FromResult("done"), _ => null, waitMs: 1));
+        Assert.Equal("done", await SandboxApps.WhenNotLockedAsync(() => ++attempts < 3 ? throw new HoloNETException("SqliteError { code: 517, message: database is locked }") : Task.FromResult("done"), _ => null, waitMs: 1));
         Assert.Equal(3, attempts);
         await Assert.ThrowsAsync<HoloNETException>(() => SandboxApps.WhenNotLockedAsync<string>(() => throw new HoloNETException("no such file"), _ => null, waitMs: 1));
     }
