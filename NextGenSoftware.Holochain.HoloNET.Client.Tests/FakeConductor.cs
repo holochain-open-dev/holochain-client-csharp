@@ -40,6 +40,9 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
         /// <summary>Close the connection when a client sends "authenticate" (how Holochain rejects a bad app token).</summary>
         public bool RejectAuthentication { get; set; }
 
+        /// <summary>Cut the connection instead of answering when a client closes it (a conductor that is being stopped does this).</summary>
+        public bool CutConnectionOnClose { get; set; }
+
         public FakeConductor()
         {
             _listener.Start();
@@ -120,6 +123,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
                         result = await ws.ReceiveAsync(new ArraySegment<byte>(buffer), _stop.Token);
                         if (result.MessageType == WebSocketMessageType.Close)
                         {
+                            if (CutConnectionOnClose) { client.Close(); return; }
                             try { await ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "", CancellationToken.None); } catch { }
                             return;
                         }
