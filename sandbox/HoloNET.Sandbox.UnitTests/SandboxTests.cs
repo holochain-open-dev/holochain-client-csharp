@@ -71,7 +71,7 @@ public class HostInfoTests
 public class SandboxServiceTests
 {
     private static string Visitor(int i) => i.ToString("x32");
-    private static SandboxService Service() => new(new SandboxApps(() => "ws://127.0.0.1:1", "missing.happ"), () => HostInfo.Read((_, otherwise) => otherwise, true));
+    private static SandboxService Service() => new(new SandboxApps(() => "ws://127.0.0.1:1", "missing.happ"), () => HostInfo.Read((_, otherwise) => otherwise, true), () => throw new InvalidOperationException("this test must not start a conductor"));
 
     [Theory]
     [InlineData(null)]
@@ -108,8 +108,122 @@ public class SandboxServiceTests
         service.Open(Visitor(1));
         Assert.Equal(404, (await Assert.ThrowsAsync<SandboxException>(() => service.RunDemoAsync(Visitor(1), "rm"))).Status);
         foreach (int runs in new[] { 4, 31 }) Assert.Equal(400, (await Assert.ThrowsAsync<SandboxException>(() => service.CompareAsync(Visitor(1), runs))).Status);
-        Assert.Equal(400, Assert.Throws<SandboxException>(() => service.StartRun(Visitor(1), 1)).Status);
-        Assert.Equal(400, Assert.Throws<SandboxException>(() => service.StartRun(Visitor(1), 7)).Status);
+        foreach (int players in new[] { 1, 7 }) Assert.Equal(400, (await Assert.ThrowsAsync<SandboxException>(() => service.StartRunAsync(Visitor(1), players))).Status);
         Assert.Equal(404, Assert.Throws<SandboxException>(() => service.FindRun(Visitor(1), "nope")).Status);
+    }
+
+    [Fact]
+    public async Task AConductorThatDoesNotStartIsAPlainErrorAndFreesThePlace()
+    {
+        var service = Service();
+        service.Open(Visitor(1));
+        for (int i = 0; i <= SandboxRules.MaxDemosAtOnce; i++)       // more often than there are places
+        {
+            Assert.Equal(503, (await Assert.ThrowsAsync<SandboxException>(() => service.StartRunAsync(Visitor(1), 2))).Status);
+            Assert.Equal(503, (await Assert.ThrowsAsync<SandboxException>(() => service.RunDemoAsync(Visitor(1), "orm"))).Status);
+        }
+    }
+}
+
+public class OnDemandTests
+{
+    private sealed class Clock : TimeProvider
+    {
+        private long _now;
+        public override long TimestampFrequency => 1000;
+        public override long GetTimestamp() => Volatile.Read(ref _now);
+        public void Pass(TimeSpan time) => Interlocked.Add(ref _now, (long)time.TotalMilliseconds);
+    }
+
+    private readonly Clock _clock = new();
+    private int _starts, _stops;
+    private bool _alive = true;
+    private TaskCompletionSource _starting, _stopping;
+    private OnDemand Create(TimeSpan? idle) => new(
+        async () => { _starts++; if (_starting != null) await _starting.Task; },
+        async () => { _stops++; if (_stopping != null) await _stopping.Task; }, () => _alive, idle, _clock);
+
+    [Fact]
+    public async Task NothingRunsBeforeTheFirstUse()
+    {
+        var power = Create(TimeSpan.FromMinutes(10));
+        _clock.Pass(TimeSpan.FromHours(1));
+        await power.SweepAsync();
+        await power.StopAsync();
+        Assert.Equal(("stopped", 0, 0, null), (power.State, _starts, _stops, power.LastStartSeconds));
+    }
+
+    [Fact]
+    public async Task VisitorsWhoArriveTogetherShareOneStart()
+    {
+        var power = Create(TimeSpan.FromMinutes(10));
+        _starting = new();
+        var visitors = Enumerable.Range(0, 5).Select(_ => power.UseAsync()).ToArray();
+        Assert.Equal("starting", power.State);
+        _clock.Pass(TimeSpan.FromSeconds(12));
+        _starting.SetResult();
+        await Task.WhenAll(visitors);
+        Assert.Equal(("running", 1, 12.0), (power.State, _starts, power.LastStartSeconds));
+    }
+
+    [Fact]
+    public async Task StopsTenMinutesAfterTheLastUseButNeverDuringOne()
+    {
+        var power = Create(TimeSpan.FromMinutes(10));
+        var longDemo = await power.UseAsync();
+        _clock.Pass(TimeSpan.FromMinutes(30));
+        await power.SweepAsync();
+        Assert.Equal("running", power.State);
+        longDemo.Dispose();
+        longDemo.Dispose();      // twice does no harm
+        _clock.Pass(TimeSpan.FromMinutes(9));
+        await power.SweepAsync();
+        Assert.Equal("running", power.State);
+        _clock.Pass(TimeSpan.FromMinutes(1));
+        await power.SweepAsync();
+        Assert.Equal(("stopped", 1), (power.State, _stops));
+    }
+
+    [Fact]
+    public async Task AVisitorWhoArrivesDuringTheStopGetsACleanStart()
+    {
+        var power = Create(TimeSpan.Zero);
+        (await power.UseAsync()).Dispose();
+        _stopping = new();
+        var sweep = power.SweepAsync();
+        var visitor = power.UseAsync();
+        Assert.Equal(("stopping", 1), (power.State, _starts));
+        _stopping.SetResult();
+        await sweep;
+        using var lease = await visitor;
+        Assert.Equal(("running", 2, 1), (power.State, _starts, _stops));
+    }
+
+    [Fact]
+    public async Task ACrashedConductorIsReplacedOnTheNextUseAndClearedAwayWithoutOne()
+    {
+        var power = Create(null);
+        (await power.UseAsync()).Dispose();
+        _clock.Pass(TimeSpan.FromDays(1));
+        await power.SweepAsync();
+        Assert.Equal("running", power.State);      // no idle time: it never stops for that
+        _alive = false;
+        (await power.UseAsync()).Dispose();
+        Assert.Equal((2, 1), (_starts, _stops));
+        await power.SweepAsync();
+        Assert.Equal(("stopped", 2), (power.State, _stops));
+    }
+
+    [Fact]
+    public async Task AFailedStartIsClearedAwayAndTriedAgain()
+    {
+        bool fail = true;
+        var power = new OnDemand(() => fail ? throw new InvalidOperationException("no conductor") : Task.CompletedTask, () => { _stops++; return Task.CompletedTask; }, () => true, TimeSpan.Zero, _clock);
+        await Assert.ThrowsAsync<InvalidOperationException>(power.UseAsync);
+        Assert.Equal(("stopped", 1), (power.State, _stops));
+        fail = false;
+        (await power.UseAsync()).Dispose();
+        await power.SweepAsync();
+        Assert.Equal(("stopped", 2), (power.State, _stops));      // the failed visitor does not count as still using it
     }
 }

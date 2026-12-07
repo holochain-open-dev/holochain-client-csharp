@@ -1,4 +1,4 @@
-// The sandbox's own Holochain conductor: a fresh one each start, reachable only from this computer and joined to no public network.
+// The sandbox's own Holochain conductor: a fresh one each time it is needed (OnDemand.cs), reachable only from this computer and joined to no public network.
 // Set HOLONET_ADMIN_URI to use a conductor you run yourself instead.
 using System.Diagnostics;
 using System.Net;
@@ -7,24 +7,24 @@ using NextGenSoftware.Holochain.HoloNET.Client;
 
 namespace HoloNETSandbox
 {
-    public sealed class SandboxConductor
+    public sealed class SandboxConductor(string externalAdminUri, string stateRoot)
     {
         public const string Version = "0.7.1";
         private Admin _admin;
         private LocalRelay _relay;
         private string _state;
 
-        public string AdminUri { get; private set; }
-        public bool IsOwned => _state != null;
+        public string AdminUri { get; private set; } = externalAdminUri;
+        public bool IsOwned { get; } = string.IsNullOrEmpty(externalAdminUri);
 
-        /// <summary>HyperNET's messages go through the relay, which a call to the conductor does not test.</summary>
-        public bool IsRelayRunning => !IsOwned || _relay is { IsRunning: true };
+        /// <summary>Whether its processes are there. Not whether the conductor answers: that takes a real call.</summary>
+        public bool IsAlive => !IsOwned || _relay is { IsRunning: true } && IsListening(new Uri(AdminUri).Port);
 
-        public async Task StartAsync(string externalAdminUri, string stateRoot)
+        public async Task StartAsync()
         {
-            if (!string.IsNullOrEmpty(externalAdminUri)) { AdminUri = externalAdminUri; return; }
-
-            RemoveLeftovers(stateRoot);
+            if (!IsOwned) return;
+            RemoveProcesses();
+            if (Directory.Exists(stateRoot)) Directory.Delete(stateRoot, true);
             _state = Path.Combine(stateRoot, Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(_state);
             _relay = await LocalRelay.StartAsync(_state);
@@ -57,10 +57,12 @@ namespace HoloNETSandbox
 
         public async Task StopAsync()
         {
-            if (_admin != null) await _admin.DisconnectAsync();
+            if (!IsOwned) return;
+            if (_admin != null) await Demos.TryAsync("stop the conductor", () => _admin.DisconnectAsync());
             _admin = null;
             _relay?.Stop();
             _relay = null;
+            RemoveProcesses();
             if (_state != null && Directory.Exists(_state))
                 try { Directory.Delete(_state, true); }
                 catch (IOException ex) { Console.Error.WriteLine("The conductor's files are left for the next start to delete: " + ex.Message); }
@@ -90,7 +92,8 @@ namespace HoloNETSandbox
             """;
 
         // If the service was killed, its conductor can outlive it. Every conductor and relay started here has its state folder on its command line.
-        private static void RemoveLeftovers(string stateRoot)
+        // Called when stopping too, so it never counts as stopped while one is still running.
+        private void RemoveProcesses()
         {
             if (OperatingSystem.IsLinux())
                 foreach (string folder in Directory.GetDirectories("/proc").Where(d => int.TryParse(Path.GetFileName(d), out _)))
@@ -101,7 +104,13 @@ namespace HoloNETSandbox
                             using (var process = Process.GetProcessById(int.Parse(Path.GetFileName(folder)))) { process.Kill(); process.WaitForExit(5000); }
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { /* It has already exited, or belongs to someone else. */ }
-            if (Directory.Exists(stateRoot)) Directory.Delete(stateRoot, true);
+        }
+
+        private static bool IsListening(int port)
+        {
+            using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            try { socket.Connect(IPAddress.Loopback, port); return true; }
+            catch (SocketException) { return false; }
         }
 
         internal static int FreePort()

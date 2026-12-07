@@ -6,7 +6,7 @@ namespace HoloNETSandbox
     public static class SandboxRules
     {
         public const int MaxKeysPerSession = 25, MaxValueLength = 500, MaxBoardMessages = 100, MaxBoardText = 280, MaxBoardName = 24;
-        public const int SessionIdleMinutes = 30, MaxSessions = 500, MaxDemosAtOnce = 2, DemoSeconds = 90;
+        public const int SessionIdleMinutes = 30, MaxSessions = 500, MaxDemosAtOnce = 2, DemoSeconds = 90, StartSeconds = 90, IdleMinutes = 10;
         public const int MinPlayers = 2, MaxPlayers = 6;
 
         private static readonly Regex KeyPattern = new("^[A-Za-z0-9._-]{1,40}\\z", RegexOptions.Compiled);

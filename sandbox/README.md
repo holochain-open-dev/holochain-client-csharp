@@ -28,15 +28,23 @@ The same service, page and operations run in two places. `SANDBOX_MODE` is the n
 | **Holochain network** | the conductor is on Holochain's public test network | none: Holochain's own relay runs beside the conductor, on the same host only |
 
 In both, the service's apps on the conductor have names starting with `sbx-`, their own agents and a random network seed made at each start, so they are on a Holochain network of their own.
-They are temporary: when the service stops, everything in them, the board included, is removed. On a shared conductor nothing else is touched.
+They are temporary: when the sandbox stops, everything in them, the board included, is removed. On a shared conductor nothing else is touched.
+
+## It runs only while someone uses it
+
+No conductor, relay or Holochain agent runs until a visitor does something that needs one. Opening the page or asking for the status does not start it. After 10 minutes without use everything is stopped and
+its memory is given back; the next action starts a fresh, empty one. An open page, status requests and the service's own checks are not use; a running demo is. The page shows how long a start has taken so far and how long the last one took.
+
+Standalone, the service does this itself (`OnDemand.cs`). With WEB4, WEB4 starts and stops both this service and the conductor.
 
 ## Safety
 
 - **It never runs code a visitor sends.** The page can only call the fixed operations in `Program.cs`; a demo is chosen by name from a fixed list.
 - **Limits:** keys are 1 to 40 letters, digits, dots, dashes or underscores; values are at most 500 characters; 25 keys per visitor; board messages are 280 characters and the latest 100 are kept.
 - **Rate limits, per address:** 240 requests a minute and 6 demo, comparison or HyperNET runs a minute. At most 2 run at once, each for up to 90 seconds, and there are at most 500 visitors.
-- **Clean-up:** a visitor's keys are deleted after 30 minutes without use.
-- **If the conductor stops answering** the service stops, rather than pretending to work, and the next visitor gets a fresh one.
+- **Clean-up:** a visitor's keys are deleted after 30 minutes without use, and everything is when the conductor stops.
+- **A fixed number of agents:** demos and players borrow agents and give them back, at most 12 at once. A conductor keeps some of the memory of every app it removes, so new agents for every run would fill it.
+- **If the conductor crashes** the next visitor gets a fresh one. If it is there but stops answering, the service stops rather than pretending to work, and whoever runs it starts it again.
 - **It is public and shared:** nothing private belongs in it. The page says so.
 
 ## Run it on your computer
@@ -53,6 +61,7 @@ Settings, all optional:
 | Environment variable | Default | What it is |
 |---|---|---|
 | `HOLONET_ADMIN_URI` | none | Use a conductor that is already running, instead of the service's own. |
+| `SANDBOX_IDLE_MINUTES` | `10` | How long without use before the service stops its own conductor. |
 | `SANDBOX_CONDUCTOR_VERSION` | `not known` | That conductor's version, shown with results. |
 | `SANDBOX_MODE` | `standalone` | The mode shown with results. |
 | `SANDBOX_ORIGINS` | none | Other sites whose pages may call the service, separated by commas. |

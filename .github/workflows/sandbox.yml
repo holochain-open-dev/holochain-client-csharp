@@ -44,12 +44,16 @@ jobs:
         run: |
           docker image inspect holonet-sandbox --format 'image {{.Size}} bytes'
           began=$(date +%s%N)
-          docker run -d --name sandbox --memory 3g --cpus 2 -p 5000:5000 holonet-sandbox
+          docker run -d --name sandbox --memory 3g --cpus 2 -p 5000:5000 -e SANDBOX_IDLE_MINUTES=1 holonet-sandbox     # 10 minutes normally
           for i in $(seq 1 240); do curl -sf http://127.0.0.1:5000/api/sandbox/holonet/status && break; sleep 0.25; done
-          echo; echo "ready after $(( ($(date +%s%N) - began) / 1000000 )) ms"
+          echo; echo "answering after $(( ($(date +%s%N) - began) / 1000000 )) ms"
           (while docker stats --no-stream --format '{{.MemUsage}} {{.CPUPerc}}' sandbox; do sleep 1; done) > stats.log 2>/dev/null &
-      - name: Idle for a minute
+      - name: Idle for a minute, before anyone has used it
         run: |
+          cat > awake.sh <<'END'
+          docker top sandbox -eo stat,comm | awk '$1 !~ /^Z/' | grep -cE 'holochain|kitsune2'
+          END
+          if [ "$(bash awake.sh)" != 0 ]; then echo "The conductor started before anyone used it"; docker top sandbox; exit 1; fi
           used() { docker exec sandbox cat /sys/fs/cgroup/cpu.stat | awk '/^usage_usec/ {print $2}'; }
           sleep 15; a=$(used); sleep 60; b=$(used)
           echo "idle: $(( (b - a) / 60000 ))/1000 of one processor, memory $(docker stats --no-stream --format '{{.MemUsage}}' sandbox)"
@@ -72,9 +76,22 @@ jobs:
           sleep 60; kill %1; cat soak.log
           echo "highest memory ever $(( $(docker exec sandbox cat /sys/fs/cgroup/memory.peak) / 1048576 )) MiB (with the file cache)"
           docker exec sandbox cat /sys/fs/cgroup/memory.events; exit $result
+      - name: Wakes and goes back to sleep, over and over
+        if: ${{ !cancelled() }}
+        run: |
+          api=http://127.0.0.1:5000/api/sandbox
+          memory() { echo "$1: $(docker exec sandbox awk '/^anon / {print int($2 / 1048576)}' /sys/fs/cgroup/memory.stat) MiB without the file cache, $(bash awake.sh) conductor processes"; }
+          asleep() { for i in $(seq 1 150); do [ "$(bash awake.sh)" = 0 ] && return; curl -sf $api/holonet/status > /dev/null; sleep 1; done; echo "It did not go to sleep"; docker top sandbox; exit 1; }
+          for cycle in 1 2 3 4; do
+            asleep; memory "asleep $cycle"
+            token=$(curl -sf -X POST $api/session | jq -r .result.jwtToken)
+            curl -sf -w ' first answer after %{time_total} s\n' -H "Authorization: Bearer $token" $api/holonet/data
+            memory "awake $cycle"
+          done
+          asleep; memory "asleep at the end"; docker top sandbox -eo stat,rss,comm
       - name: The page in a browser, at desktop and phone width
         if: ${{ !cancelled() }}
-        run: cd sandbox/browser-check && npm install --no-audit --no-fund && npx playwright install --with-deps chromium && sleep 61 && node check.mjs http://127.0.0.1:5000
+        run: cd sandbox/browser-check && npm install --no-audit --no-fund && npx playwright install --with-deps chromium && sleep 90 && node check.mjs http://127.0.0.1:5000
       - name: It talks to no other host
         if: ${{ !cancelled() }}
         run: |
@@ -82,7 +99,7 @@ jobs:
           sudo nsenter -t $pid -n ss -tunap
           if sudo nsenter -t $pid -n ss -tnp state established | grep holochain | grep -vE '127\.0\.0\.1|\[::1\]'; then echo "The conductor is talking to another host"; exit 1; fi
       - if: always()
-        run: docker logs sandbox 2>&1 | tail -50; sort -h stats.log | tail -3
+        run: docker logs sandbox 2>&1 | grep -vE "^(info|      )" | tail -n 80; sort -h stats.log | tail -3
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -131,7 +148,7 @@ jobs:
       - name: The most it allows, over and over, then the conductor is killed
         if: ${{ !cancelled() }}
         run: |
-          memory() { echo "$(date +%T) $(ps -eo rss,args | grep -E 'holochain --piped|HoloNET.Sandbox.dll' | grep -v grep | awk '{printf "%s %d MiB  ", $2, $1 / 1024}')"; }
+          memory() { echo "$(date +%T) $(ps -eo rss,args | grep -E 'holochain --piped|HoloNET.Sandbox.dll' | grep -v grep | awk '{printf "%s %d MiB  ", $2, $1 / 1024}') open files $(ls /proc/$(pgrep -x holochain)/fd | wc -l)"; }
           (while true; do memory; sleep 20; done) > soak.log &
           sleep 61; result=0
           dotnet run --no-build -c Release --project sandbox/HoloNET.Sandbox.TestHarness -- http://127.0.0.1:5000 2 12 || result=1

@@ -21,8 +21,10 @@ namespace HoloNETSandbox
         private readonly ConcurrentDictionary<string, HyperNETRun> _runs = new();
         private readonly SandboxApps _apps;
         private readonly Func<HostInfo> _host;
+        private readonly Func<Task<IDisposable>> _use;
 
-        public SandboxService(SandboxApps apps, Func<HostInfo> host) { _apps = apps; _host = host; }
+        /// <param name="use">Starts the conductor if it is stopped, and keeps it running until the answer is disposed.</param>
+        public SandboxService(SandboxApps apps, Func<HostInfo> host, Func<Task<IDisposable>> use) { _apps = apps; _host = host; _use = use; }
 
         public int Sessions => _sessions.Count;
 
@@ -40,8 +42,24 @@ namespace HoloNETSandbox
         private SandboxSession Session(string visitor) =>
             visitor != null && _sessions.TryGetValue(visitor, out var session) ? session : throw new SandboxException(401, "Your sandbox session has ended. Start a new one.");
 
-        /// <summary>Runs one HoloNET API operation at a time, and never waits for ever on a conductor that has stopped answering.</summary>
+        private async Task<IDisposable> UseConductorAsync()
+        {
+            try { return await _use(); }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine(ex);
+                throw new SandboxException(503, "The sandbox's Holochain conductor did not start. Try again in a minute.");
+            }
+        }
+
         private async Task<T> UseApiAsync<T>(Func<Task<T>> operation)
+        {
+            using var conductor = await UseConductorAsync();
+            return await CallAsync(operation);
+        }
+
+        /// <summary>Runs one HoloNET API operation at a time, and never waits for ever on a conductor that has stopped answering. It does not start one.</summary>
+        private async Task<T> CallAsync<T>(Func<Task<T>> operation)
         {
             if (!await _api.WaitAsync(CallTimeout)) throw new SandboxException(503, "The sandbox's conductor is busy. Try again in a moment.");
             Task<T> work;
@@ -52,8 +70,8 @@ namespace HoloNETSandbox
             catch (TimeoutException) { throw new SandboxException(504, "The sandbox's conductor did not answer in time."); }
         }
 
-        /// <summary>A real call through the conductor. Throws if it fails.</summary>
-        public Task PingAsync() => UseApiAsync(async () =>
+        /// <summary>A real call through the conductor. Throws if it fails. It does not count as use.</summary>
+        public Task PingAsync() => CallAsync(async () =>
         {
             var answer = await HoloNETAPI.ExistsAsync("sandbox-ping");
             return answer.IsSuccess ? true : throw new SandboxException(503, "The conductor did not answer: " + answer.Message);
@@ -92,14 +110,16 @@ namespace HoloNETSandbox
         public Task<string> DeleteAsync(string visitor, string key)
         {
             var session = Session(visitor);
-            return UseApiAsync(async () =>
-            {
-                if (!session.Keys.Contains(key ?? "")) throw new SandboxException(404, "No such key.");
-                var deleted = await HoloNETAPI.DeleteDataAsync(visitor + "-" + key);
-                if (!deleted.IsSuccess) throw new SandboxException(502, "Holochain did not delete it: " + deleted.Message);
-                session.Keys.Remove(key);
-                return key;
-            });
+            return UseApiAsync(() => DeleteAsync(visitor, session, key));
+        }
+
+        private static async Task<string> DeleteAsync(string visitor, SandboxSession session, string key)
+        {
+            if (!session.Keys.Contains(key ?? "")) throw new SandboxException(404, "No such key.");
+            var deleted = await HoloNETAPI.DeleteDataAsync(visitor + "-" + key);
+            if (!deleted.IsSuccess) throw new SandboxException(502, "Holochain did not delete it: " + deleted.Message);
+            session.Keys.Remove(key);
+            return key;
         }
 
         // ---- the shared board --------------------------------------------------------------------------------------------------
@@ -155,21 +175,24 @@ namespace HoloNETSandbox
         private async Task<T> InAPlaceAsync<T>(Func<Task<T>> operation)
         {
             if (!await _demos.WaitAsync(TimeSpan.FromSeconds(1))) throw new SandboxException(429, Busy);
-            Task<T> work = Task.Run(operation);
+            Task<T> work = Task.Run(async () => { using (await UseConductorAsync()) return await operation(); });
             _ = work.ContinueWith(t => { _ = t.Exception; _demos.Release(); }, TaskScheduler.Default);       // a slow demo keeps its place until it ends
-            try { return await work.WaitAsync(TimeSpan.FromSeconds(SandboxRules.DemoSeconds)); }
+            try { return await work.WaitAsync(TimeSpan.FromSeconds(SandboxRules.DemoSeconds + SandboxRules.StartSeconds)); }
             catch (TimeoutException) { throw new SandboxException(504, "The demo took too long."); }
             catch (Exception ex) when (ex is not SandboxException) { throw new SandboxException(502, ex.Message); }
         }
 
         private const string Busy = "Two demos are already running. Try again in a moment.";
 
-        public HyperNETRun StartRun(string visitor, int players)
+        public async Task<HyperNETRun> StartRunAsync(string visitor, int players)
         {
             Session(visitor);
             if (players is < SandboxRules.MinPlayers or > SandboxRules.MaxPlayers)
                 throw new SandboxException(400, $"Choose {SandboxRules.MinPlayers} to {SandboxRules.MaxPlayers} players.");
             if (!_demos.Wait(0)) throw new SandboxException(429, Busy);
+            IDisposable conductor;
+            try { conductor = await UseConductorAsync(); }
+            catch { _demos.Release(); throw; }
             var run = new HyperNETRun(visitor, players, _host());
             _runs[run.Id] = run;
             _ = Task.Run(async () =>
@@ -179,7 +202,7 @@ namespace HoloNETSandbox
                     using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(SandboxRules.DemoSeconds));
                     await run.RunAsync(_apps, limit.Token);
                 }
-                finally { _demos.Release(); }
+                finally { conductor.Dispose(); _demos.Release(); }
             });
             return run;
         }
@@ -187,6 +210,12 @@ namespace HoloNETSandbox
         /// <summary>Only the visitor who started a run can watch it.</summary>
         public HyperNETRun FindRun(string visitor, string id) =>
             id != null && _runs.TryGetValue(id, out var run) && run.Visitor == visitor ? run : throw new SandboxException(404, "No such run.");
+
+        /// <summary>The conductor has stopped and everything on it has been deleted. Visitors keep their session, which is empty now.</summary>
+        public void Emptied()
+        {
+            foreach (var session in _sessions.Values) session.Keys.Clear();
+        }
 
         // ---- clean-up ------------------------------------------------------------------------------------------------------------
         public async Task SweepAsync(DateTime now)
@@ -199,7 +228,7 @@ namespace HoloNETSandbox
                 if (now - session.LastUsed < TimeSpan.FromMinutes(SandboxRules.SessionIdleMinutes)) continue;
                 try
                 {
-                    foreach (string key in session.Keys.ToArray()) await DeleteAsync(visitor, key);
+                    foreach (string key in session.Keys.ToArray()) await CallAsync(() => DeleteAsync(visitor, session, key));
                     _sessions.TryRemove(visitor, out _);
                 }
                 catch (SandboxException ex) { Console.Error.WriteLine("Sandbox clean-up will be retried: " + ex.Message); }   // the session is kept, so its keys are not forgotten

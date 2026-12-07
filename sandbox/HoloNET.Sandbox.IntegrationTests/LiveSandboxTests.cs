@@ -1,4 +1,5 @@
 // The whole service over HTTP, against a real Holochain conductor it downloads and starts itself. Nothing is skipped: no conductor, no pass.
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -10,14 +11,16 @@ using Xunit;
 
 [assembly: CollectionBehavior(DisableTestParallelization = true)]     // the HoloNET API is one static client per process
 
-public sealed class SandboxHost : IDisposable
+public class SandboxHost : IDisposable
 {
     public const string Token = "integration-test-token";
     private readonly WebApplicationFactory<Program> _factory;
     private readonly string _state = Path.Combine(Path.GetTempPath(), "holonet-sandbox-it-" + Guid.NewGuid().ToString("N")[..8]);
 
-    public SandboxHost()
+    public SandboxHost() : this("10") { }
+    protected SandboxHost(string idleMinutes)
     {
+        Environment.SetEnvironmentVariable("SANDBOX_IDLE_MINUTES", idleMinutes);
         Environment.SetEnvironmentVariable("SANDBOX_GATEWAY_TOKEN", Token);      // as it runs behind WEB4
         Environment.SetEnvironmentVariable("SANDBOX_STATE_DIR", _state);
         _factory = new WebApplicationFactory<Program>();
@@ -33,7 +36,12 @@ public sealed class SandboxHost : IDisposable
         return client;
     }
 
-    public void Dispose() => _factory.Dispose();
+    public void Dispose()
+    {
+        _factory.Dispose();
+        var end = DateTime.UtcNow.AddSeconds(30);       // the service stops its conductor after it has stopped answering, and the next test needs the same static client
+        while (OnDemandConductorTests.Running().Length > 0) { if (DateTime.UtcNow > end) throw new TimeoutException("The service left its conductor running."); Thread.Sleep(200); }
+    }
 }
 
 public class LiveSandboxTests : IClassFixture<SandboxHost>
@@ -55,7 +63,6 @@ public class LiveSandboxTests : IClassFixture<SandboxHost>
     public async Task VisitorsKeepTheirOwnDataAndNeverSeeEachOthers()
     {
         using var a = _host.Client(_a); using var b = _host.Client(_b);
-        Assert.True((await Result(a.GetAsync(Base + "status"))).GetProperty("ready").GetBoolean());
         await Result(a.PutAsJsonAsync(Base + "data/greeting", new { value = "Hello, Holochain!" }));
         await Result(b.PutAsJsonAsync(Base + "data/greeting", new { value = "from b" }));
         Assert.Equal("Hello, Holochain!", Assert.Single((await Result(a.GetAsync(Base + "data"))).EnumerateArray()).GetProperty("value").GetString());
@@ -157,6 +164,51 @@ public class LiveSandboxTests : IClassFixture<SandboxHost>
     }
 }
 
+public sealed class SleepySandboxHost : SandboxHost { public SleepySandboxHost() : base("0.15") { } }
+
+/// <summary>The conductor and its relay run only while someone uses the sandbox, and nothing is left running when they stop.</summary>
+public class OnDemandConductorTests : IClassFixture<SleepySandboxHost>
+{
+    private const string Base = "/api/sandbox/holonet/";
+    private readonly SleepySandboxHost _host;
+    public OnDemandConductorTests(SleepySandboxHost host) => _host = host;
+
+    internal static Process[] Running() => Process.GetProcesses().Where(p => p.ProcessName is "holochain" || p.ProcessName.StartsWith("kitsune2-boot", StringComparison.Ordinal)).ToArray();
+
+    private static async Task<string> State(HttpClient client) =>
+        JsonDocument.Parse(await client.GetStringAsync(Base + "status")).RootElement.GetProperty("result").GetProperty("state").GetString();
+
+    private static async Task Save(HttpClient client, string value)
+    {
+        using var saved = await client.PutAsJsonAsync(Base + "data/greeting", new { value });
+        Assert.True(saved.IsSuccessStatusCode, await saved.Content.ReadAsStringAsync());
+        Assert.Contains(value, await client.GetStringAsync(Base + "data"));
+    }
+
+    [Fact]
+    public async Task StartsOnFirstUseStopsWhenIdleAndStartsAgain()
+    {
+        using var a = _host.Client(Guid.NewGuid().ToString("N")); using var b = _host.Client(Guid.NewGuid().ToString("N"));
+        Assert.Equal("stopped", await State(a));
+        Assert.Empty(Running());                                     // asking for the status started nothing
+
+        for (int cycle = 1; cycle <= 3; cycle++)
+        {
+            await Task.WhenAll(Save(a, "a" + cycle), Save(b, "b" + cycle));
+            Assert.Equal("running", await State(a));
+            Assert.Equal(2, Running().Length);                       // one conductor and one relay, though two visitors arrived together
+
+            var end = DateTime.UtcNow.AddSeconds(60);
+            while (await State(a) != "stopped") { Assert.True(DateTime.UtcNow < end, "It did not stop."); await Task.Delay(500); }     // asking does not keep it running
+            Assert.Empty(Running());
+        }
+
+        await Save(a, "before the crash");
+        foreach (var process in Running()) process.Kill();
+        await Save(a, "after the crash");
+    }
+}
+
 public class SharedConductorTests
 {
     /// <summary>On a conductor it shares, the sandbox works beside another app, clears what an earlier run left, and removes only its own apps.</summary>
@@ -164,8 +216,9 @@ public class SharedConductorTests
     public async Task LeavesOtherAppsOnASharedConductorAlone()
     {
         string happ = Path.Combine(AppContext.BaseDirectory, "oasis.happ"), state = Path.Combine(Path.GetTempPath(), "holonet-shared-" + Guid.NewGuid().ToString("N")[..8]);
-        var conductor = new SandboxConductor();
-        await conductor.StartAsync(null, state);
+        await SandboxApps.DisconnectAsync();       // the HoloNET API is one static client, and the other tests may have left it connected
+        var conductor = new SandboxConductor(null, state);
+        await conductor.StartAsync();
         try
         {
             var earlier = new SandboxApps(() => conductor.AdminUri, happ);

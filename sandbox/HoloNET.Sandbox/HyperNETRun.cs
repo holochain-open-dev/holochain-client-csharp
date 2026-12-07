@@ -59,9 +59,8 @@ namespace HoloNETSandbox
                 string zone = "run-" + Id;
                 foreach (string name in Names.Take(PlayerCount))
                 {
-                    string appId = SandboxApps.Prefix + "run-" + name.ToLowerInvariant() + "-" + Id[..8];
+                    var (appId, installed) = await apps.BorrowAsync(admin, token);
                     appIds.Add(appId);
-                    var installed = await apps.InstallAsync(admin, appId).WaitAsync(token);
                     clients.Add(installed.HoloNETClientAppAgent);
                     sessions.Add(Listen(new HyperNETSession(installed.HoloNETClientAppAgent, zone, name, new HyperNETOptions { PeerRefreshInterval = TimeSpan.FromSeconds(1) })));
                     Add("agent", name, text: installed.AgentPubKey);
@@ -112,11 +111,8 @@ namespace HoloNETSandbox
                 foreach (var session in sessions)
                     await Demos.TryAsync("leave the zone", () => session.IsJoined ? session.LeaveAsync() : Task.CompletedTask, session.Dispose);
                 foreach (var client in clients) await Demos.TryAsync("disconnect a player", () => client.DisconnectAsync());
-                if (admin != null)
-                {
-                    foreach (string id in appIds) await Demos.TryAsync("uninstall " + id, () => admin.UninstallAppAsync(id));
-                    await Demos.TryAsync("disconnect", () => admin.DisconnectAsync());
-                }
+                foreach (string id in appIds) apps.Return(id);
+                if (admin != null) await Demos.TryAsync("disconnect", () => admin.DisconnectAsync());
             }
         }
 

@@ -29,6 +29,12 @@ async function visit(size) {
   try {
     await step('opens and starts', async () => {
       await page.goto(address);
+      if (!live && size === sizes[0]) {                                        // the workflow leaves it idle until the conductor has stopped
+        await text('#status-text', /^The conductor is asleep/);
+        await new Promise(done => setTimeout(done, 5_000));                    // opening the page must not start it
+        const state = await page.evaluate(async () => (await (await fetch('/api/sandbox/holonet/status')).json()).result.state);
+        if (state !== 'stopped') throw new Error(`opening the page left the conductor ${state}`);
+      }
       await page.click('#start');
       await text('#status-text', /^Connected to a Holochain conductor$/, 240_000);
     });

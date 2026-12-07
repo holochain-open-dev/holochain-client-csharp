@@ -63,8 +63,7 @@ namespace HoloNETSandbox
             {
                 admin = await apps.ConnectAsync();
                 log.AppendLine("Connected to the conductor.");
-                appId = SandboxApps.Prefix + "client-" + Guid.NewGuid().ToString("N")[..6];
-                var installed = await apps.InstallAsync(admin, appId);
+                (appId, var installed) = await apps.BorrowAsync(admin);
                 log.AppendLine("Agent " + installed.AgentPubKey);
                 var created = await installed.HoloNETClientAppAgent.CallZomeFunctionAsync("oasis", "create_entry_avatar", new Dictionary<string, object>
                 {
@@ -78,7 +77,7 @@ namespace HoloNETSandbox
             {
                 if (admin != null)
                 {
-                    if (appId != null) await TryAsync("uninstall " + appId, () => admin.UninstallAppAsync(appId));
+                    if (appId != null) apps.Return(appId);
                     await TryAsync("disconnect", () => admin.DisconnectAsync());
                 }
             }
@@ -94,8 +93,7 @@ namespace HoloNETSandbox
             try
             {
                 admin = await apps.ConnectAsync();
-                appId = SandboxApps.Prefix + "orm-" + Guid.NewGuid().ToString("N")[..6];
-                var installed = await apps.InstallAsync(admin, appId);
+                (appId, var installed) = await apps.BorrowAsync(admin);
                 client = installed.HoloNETClientAppAgent;
 
                 var ada = new Avatar(client) { Id = Guid.NewGuid().ToString(), Username = "ada", Email = "ada@example.com", FirstName = "Ada", Karma = 7 };
@@ -117,7 +115,7 @@ namespace HoloNETSandbox
                 if (client != null) await TryAsync("disconnect the app", () => client.DisconnectAsync());
                 if (admin != null)
                 {
-                    if (appId != null) await TryAsync("uninstall " + appId, () => admin.UninstallAppAsync(appId));
+                    if (appId != null) apps.Return(appId);
                     await TryAsync("disconnect", () => admin.DisconnectAsync());
                 }
             }

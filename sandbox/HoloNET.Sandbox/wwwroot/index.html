@@ -90,7 +90,7 @@ select{background:var(--bg-card2);border:1px solid var(--border);border-radius:6
   <p><span class="status" role="status" aria-live="polite"><span class="dot" id="dot"></span><span id="status-text">Checking the sandbox...</span></span></p>
   <div class="row" style="margin-top:16px"><button class="btn" id="start" type="button">Start the sandbox</button></div>
   <div class="err" id="start-err" role="alert"></div>
-  <p class="note">The sandbox is shared and public: don't put anything private in it. Starting creates a throwaway visitor, with no sign-up. Your keys are deleted after 30 minutes without use, and the board keeps the latest 100 messages. The sandbox stops when nobody has used it for a while, and everything in it is deleted then, or at the latest when it next starts.</p>
+  <p class="note">The sandbox is shared and public: don't put anything private in it. Starting creates a throwaway visitor, with no sign-up. Your keys are deleted after 30 minutes without use, and the board keeps the latest 100 messages. To save memory the conductor runs only while someone is using the sandbox: the first action starts it, and after about 10 minutes without use it stops and everything saved in it is deleted.</p>
 
   <div class="tabs" role="tablist">
     <button class="tab" role="tab" id="tab-store" aria-selected="true" aria-controls="panel-store">Your data</button>
@@ -199,7 +199,7 @@ double? roundTrip = await session.PingAsync(bob);</pre>
   var hosted = location.hostname === 'sandbox.holonet.oasisomniverse.one' || /\.vercel\.app$/.test(location.hostname);
   var LOCAL = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
   var modes = {
-    web4: { id: 'web4', name: 'With WEB4', base: 'https://dev.api.web4.oasisomniverse.one', about: 'Through the WEB4 OASIS API, on the Holochain conductor it runs. If that conductor is asleep, starting it can take a few minutes.' },
+    web4: { id: 'web4', name: 'With WEB4', base: 'https://dev.api.web4.oasisomniverse.one', about: 'Through the WEB4 OASIS API, on the Holochain conductor it runs. If that conductor is asleep, starting it can take about two minutes.' },
     standalone: { id: 'standalone', name: 'Standalone', base: hosted ? STANDALONE : location.origin, about: 'HoloNET straight to its own Holochain conductor, with no WEB4.' }
   };
   try { var saved = localStorage.getItem('holonet-sandbox-api'); if (saved && LOCAL.test(saved)) modes.standalone.base = saved; } catch (e) {}
@@ -236,7 +236,7 @@ double? roundTrip = await session.PingAsync(bob);</pre>
   // One visitor lasts as long as its session. When that has ended, carry on as a new one and say so.
   async function apiIn(m, method, path, body) {
     if (!m.started) throw new Error('Press "Start the sandbox" first.');
-    try { return await request(m, method, 'holonet/' + path, body); }
+    try { return await whileStarting(m, request(m, method, 'holonet/' + path, body)); }
     catch (e) {
       if (e.status !== 401) throw e;
       await newVisitor(m);
@@ -246,6 +246,23 @@ double? roundTrip = await session.PingAsync(bob);</pre>
   function api(method, path, body) { return apiIn(mode, method, path, body); }
 
   // ---- starting ----
+  // Waits for an answer. If it is slow because the conductor is asleep and has to start first, says so, with how long that took last time.
+  async function whileStarting(m, answer) {
+    var began = Date.now(), waiting = true, asked = 0, status = null, shown = false;
+    function finish() { waiting = false; }
+    answer.then(finish, finish);
+    while (waiting) {
+      await Promise.race([answer.catch(function () {}), wait(1000)]);
+      if (!waiting) break;
+      if (Date.now() - asked > 5000) { asked = Date.now(); status = await request(m, 'GET', 'holonet/status').catch(function () { return null; }); }
+      if (waiting && m === mode && status && !status.ready) {
+        shown = true;
+        show(null, 'Starting the Holochain conductor: ' + Math.round((Date.now() - began) / 1000) + ' s so far' + (status.expectedSeconds ? ', it took ' + Math.round(status.expectedSeconds) + ' s last time' : ''));
+      }
+    }
+    if (shown && m === mode) check();
+    return answer;
+  }
   async function check() {
     var m = mode;
     try {
@@ -253,7 +270,7 @@ double? roundTrip = await session.PingAsync(bob);</pre>
       if (m !== mode) return null;
       if (st.ready) show(true, m.started ? 'Connected to a Holochain conductor' : 'A Holochain conductor is running');
       else if (st.message) show(false, 'The conductor is not answering: ' + st.message);
-      else show(null, st.state === 'starting' ? 'The conductor is starting' : 'The conductor is asleep. It starts when you do.');
+      else show(null, st.state === 'starting' ? 'The conductor is starting' : 'The conductor is asleep. It starts when you do' + (st.expectedSeconds ? ', which took ' + Math.round(st.expectedSeconds) + ' s last time.' : '.'));
       return st;
     } catch (e) {
       if (m !== mode) return null;
@@ -267,8 +284,8 @@ double? roundTrip = await session.PingAsync(bob);</pre>
     return m.starting || (m.starting = (async function () {
       try {
         if (!m.token) await newVisitor(m);
-        try { await request(m, 'GET', 'holonet/data'); }
-        catch (e) { if (e.status !== 401) throw e; await newVisitor(m); await request(m, 'GET', 'holonet/data'); }
+        try { await whileStarting(m, request(m, 'GET', 'holonet/data')); }
+        catch (e) { if (e.status !== 401) throw e; await newVisitor(m); await whileStarting(m, request(m, 'GET', 'holonet/data')); }
         m.started = true;
       } finally { m.starting = null; }
     })());
@@ -278,11 +295,10 @@ double? roundTrip = await session.PingAsync(bob);</pre>
     document.querySelectorAll('.needs-start, #hn-run').forEach(function (b) { b.disabled = !mode.started || b.dataset.busy === 'yes'; });
   }
   async function start() {
-    var m = mode, began = Date.now(), done = startMode(m);
-    say('start-err', ''); enable();
-    var ticking = setInterval(function () { if (m === mode) show(null, 'Starting your session and the conductor... ' + Math.round((Date.now() - began) / 1000) + ' s'); }, 1000);
-    try { await done; clearInterval(ticking); if (m === mode) { enable(); await check(); await refreshStore(); refreshBoard(); } }
-    catch (e) { clearInterval(ticking); if (m === mode) { enable(); show(false, 'The sandbox did not start'); say('start-err', e.message); } }
+    var m = mode, done = startMode(m);
+    say('start-err', ''); enable(); show(null, 'Starting...');
+    try { await done; if (m === mode) { enable(); await check(); await refreshStore(); refreshBoard(); } }
+    catch (e) { if (m === mode) { enable(); show(false, 'The sandbox did not start'); say('start-err', e.message); } }
   }
   $('start').addEventListener('click', start);
 
@@ -296,7 +312,8 @@ double? roundTrip = await session.PingAsync(bob);</pre>
     if (mode.started) { await check(); refreshStore().catch(function (e) { say('store-err', e.message); }); refreshBoard(); return; }
     if (mode.starting) { start(); return; }
     var m = mode;
-    if (await check() && m === mode && m.token) start();      // a reload carries on as the same visitor
+    var st = await check();
+    if (st && st.ready && m === mode && m.token) start();      // a reload carries on as the same visitor, but never wakes the conductor
   }
   document.querySelectorAll('#modes .chip').forEach(function (c) { c.addEventListener('click', function () { chooseMode(c.dataset.mode); }); });
 
@@ -405,7 +422,7 @@ double? roundTrip = await session.PingAsync(bob);</pre>
   }
   $('hn-run').addEventListener('click', async function () {
     var m = mode, btn = $('hn-run'), log = $('hn-log'); btn.dataset.busy = 'yes'; enable(); say('hn-err', ''); log.textContent = ''; $('zone').replaceChildren(); $('hn-figures').replaceChildren(); say('hn-messages', ''); dots = {};
-    say('hn-state', 'Creating a Holochain agent for each player...');
+    say('hn-state', 'Connecting a Holochain agent for each player...');
     try {
       var id = (await apiIn(m, 'POST', 'hypernet', { players: Number($('hn-players').value) })).id, after = 0, run, offset = null, last = Promise.resolve();
       do {
@@ -417,7 +434,7 @@ double? roundTrip = await session.PingAsync(bob);</pre>
         run.events.forEach(function (e) { last = wait(Math.max(0, offset + e.t - Date.now())).then(function () { play(e); }); });
         if (run.state !== 'starting' && run.state !== 'running') await last;
         figures(run);
-        say('hn-state', { starting: 'Creating a Holochain agent for each player...', running: 'Live (' + m.name + '): ' + names.join(', ') + '.', finished: 'Finished. Everyone has left and their agents have been removed.', failed: 'The run failed.' }[run.state]);
+        say('hn-state', { starting: 'Connecting a Holochain agent for each player...', running: 'Live (' + m.name + '): ' + names.join(', ') + '.', finished: 'Finished. Everyone has left the zone.', failed: 'The run failed.' }[run.state]);
       } while (run.state === 'starting' || run.state === 'running');
       if (run.state === 'failed') say('hn-err', run.error);
     } catch (e) { say('hn-err', e.message); say('hn-state', 'Stopped.'); }

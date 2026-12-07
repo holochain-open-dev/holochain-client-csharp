@@ -1,6 +1,9 @@
 // Every Holochain app the sandbox puts on its conductor. The conductor may be the sandbox's own or one it shares (the WEB4 API's), so each app
 // has a name starting with "sbx-", its own agent, and a network seed made up at start: no one without the seed is on the same Holochain network.
 // They are all removed when the sandbox starts and stops. Nothing else on the conductor is touched.
+// Demos and players borrow agents and give them back. The conductor does not give back all the memory of an app that has been removed, so a new agent
+// for every player would use more and more of it.
+using System.Collections.Concurrent;
 using NextGenSoftware.Holochain.HoloNET.API;
 using NextGenSoftware.Holochain.HoloNET.Client;
 using NextGenSoftware.Holochain.HoloNET.Client.Data.Admin.Requests.Objects;
@@ -13,6 +16,10 @@ namespace HoloNETSandbox
         private readonly Func<string> _adminUri;
         private readonly string _happPath;
         private readonly string _seed = "holonet-sandbox-" + Guid.NewGuid().ToString("N");
+
+        private readonly SemaphoreSlim _installing = new(1, 1);       // two installs at once can fail with "database is locked"
+        private readonly ConcurrentBag<string> _free = new();
+        private int _made, _conductor;
 
         public SandboxApps(Func<string> adminUri, string happPath) { _adminUri = adminUri; _happPath = happPath; }
 
@@ -31,10 +38,54 @@ namespace HoloNETSandbox
         public async Task<InstallEnableSignAttachAndConnectToHappEventArgs> InstallAsync(HoloNETClientAdmin admin, string appId)
         {
             if (!appId.StartsWith(Prefix, StringComparison.Ordinal)) throw new ArgumentException("Sandbox apps start with " + Prefix, nameof(appId));
+            await _installing.WaitAsync();
+            try { return await InstallNowAsync(admin, appId); }
+            finally { _installing.Release(); }
+        }
+
+        /// <summary>An agent nobody else is using, with its app connected. Give it back with <see cref="Return"/>.</summary>
+        public async Task<(string AppId, InstallEnableSignAttachAndConnectToHappEventArgs App)> BorrowAsync(HoloNETClientAdmin admin, CancellationToken token = default)
+        {
+            var borrowing = BorrowNowAsync(admin);
+            try { return await borrowing.WaitAsync(token); }
+            catch (OperationCanceledException)
+            {
+                _ = borrowing.ContinueWith(b => { if (b.IsCompletedSuccessfully) Return(b.Result.AppId); else _ = b.Exception; }, TaskScheduler.Default);
+                throw;
+            }
+        }
+
+        public void Return(string appId)
+        {
+            if (appId.StartsWith(AgentPrefix, StringComparison.Ordinal)) _free.Add(appId);      // not one from a conductor that has been replaced
+        }
+
+        private string AgentPrefix => $"{Prefix}agent-{_conductor}-";
+
+        private async Task<(string AppId, InstallEnableSignAttachAndConnectToHappEventArgs App)> BorrowNowAsync(HoloNETClientAdmin admin)
+        {
+            if (!_free.TryTake(out string appId))
+            {
+                appId = AgentPrefix + Interlocked.Increment(ref _made);
+                return (appId, await InstallAsync(admin, appId));
+            }
+            await _installing.WaitAsync();
+            try { return (appId, await ConnectAsync(admin, appId)); }
+            catch { Return(appId); throw; }
+            finally { _installing.Release(); }
+        }
+
+        private async Task<InstallEnableSignAttachAndConnectToHappEventArgs> InstallNowAsync(HoloNETClientAdmin admin, string appId)
+        {
             var key = await admin.GenerateAgentPubKeyAsync();
             if (key.IsError) throw new InvalidOperationException("Could not create a Holochain agent: " + key.Message);
             var app = await admin.InstallAppAsync(appId, _happPath, key.AgentPubKey, network_seed: _seed);
             if (app.IsError) throw new InvalidOperationException("Could not install the hApp: " + app.Message);
+            return await ConnectAsync(admin, appId);
+        }
+
+        private async Task<InstallEnableSignAttachAndConnectToHappEventArgs> ConnectAsync(HoloNETClientAdmin admin, string appId)
+        {
             var ready = await admin.InstallEnableSignAttachAndConnectToHappAsync(appId, _happPath, "oasis", uninstallhAppIfAlreadyInstalled: false, log: false);
             return ready.IsAppConnected ? ready : throw new InvalidOperationException("Could not connect to the hApp: " + ready.Message);
         }
@@ -46,14 +97,25 @@ namespace HoloNETSandbox
             try
             {
                 await RemoveAllAsync(admin);
+                _conductor++;
+                _free.Clear();
                 await HoloNETAPI.UseAppClientAsync((await InstallAsync(admin, Prefix + "api")).HoloNETClientAppAgent);
             }
             finally { await admin.DisconnectAsync(); }
         }
 
-        public async Task StopAsync()
+        /// <summary>Lets go of the conductor and forgets what was on it, because the next one is empty.</summary>
+        public static async Task DisconnectAsync()
         {
             await HoloNETAPI.ShutdownAsync();
+            HoloNETAPI.Data.Clear();
+            HoloNETAPI.Objects.Clear();
+            HoloNETAPIDNAManager.HoloNETAPIDNA = new HoloNETAPIDNA();
+        }
+
+        public async Task StopAsync()
+        {
+            await DisconnectAsync();
             var admin = await ConnectAsync();
             try { await RemoveAllAsync(admin); }
             finally { await admin.DisconnectAsync(); }

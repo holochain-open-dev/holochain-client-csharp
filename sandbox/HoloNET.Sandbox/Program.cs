@@ -3,6 +3,8 @@
 // It never runs code a visitor sends: every operation is fixed here, with limits on names, sizes, counts and request rates (SandboxRules.cs).
 // On the live site it runs beside the WEB4 API on the same host, reachable only from there: WEB4 signs the visitor in and passes on who they are
 // (SANDBOX_GATEWAY_TOKEN). Run on its own it hands out the sessions itself. The paths are the same either way, so the page is the same too.
+using System.Diagnostics;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading.RateLimiting;
@@ -33,9 +35,32 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy("api", c => PerMinute(c, 240));
     o.AddPolicy("demo", c => PerMinute(c, 6));
 });
-var conductor = new SandboxConductor();
+var conductor = new SandboxConductor(Setting("HOLONET_ADMIN_URI"), Setting("SANDBOX_STATE_DIR", Path.Combine(Path.GetTempPath(), "holonet-sandbox")));
 var apps = new SandboxApps(() => conductor.AdminUri, happPath);
-var sandbox = new SandboxService(apps, () => HostInfo.Read(Setting, conductor.IsOwned));
+OnDemand power = null;
+var sandbox = new SandboxService(apps, () => HostInfo.Read(Setting, conductor.IsOwned), () => power.UseAsync());
+// Its own conductor runs only while someone uses it. With a conductor someone else runs, whoever started this service decides when it stops.
+TimeSpan? idle = conductor.IsOwned ? TimeSpan.FromMinutes(double.Parse(Setting("SANDBOX_IDLE_MINUTES", SandboxRules.IdleMinutes.ToString()), CultureInfo.InvariantCulture)) : null;
+power = new OnDemand(StartConductorAsync, StopConductorAsync, () => conductor.IsAlive, idle);
+
+async Task StartConductorAsync()
+{
+    var timer = Stopwatch.StartNew();
+    await conductor.StartAsync();
+    Console.WriteLine($"Relay and conductor: {timer.ElapsedMilliseconds} ms");
+    await apps.StartAsync();
+    await sandbox.PingAsync();      // not ready until a real call has gone through the conductor
+    Console.WriteLine($"With the hApp installed and a call answered: {timer.ElapsedMilliseconds} ms");
+}
+
+async Task StopConductorAsync()
+{
+    if (conductor.IsOwned) await Demos.TryAsync("disconnect", SandboxApps.DisconnectAsync);     // its own conductor is deleted whole
+    else await Demos.TryAsync("remove the sandbox's apps", apps.StopAsync);
+    await conductor.StopAsync();
+    sandbox.Emptied();
+    GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, true, true);      // give the memory back now, not whenever .NET next needs some
+}
 builder.Services.AddSingleton(sandbox);
 
 var app = builder.Build();
@@ -84,12 +109,15 @@ if (gatewayToken == null)
     }).RequireRateLimiting("demo");
 
 var api = app.MapGroup("/api/sandbox/holonet").RequireRateLimiting("api");
+// Asking does not start the conductor or keep it running.
 api.MapGet("/status", async () =>
 {
-    string message = null;
-    try { await sandbox.PingAsync(); } catch (SandboxException ex) { message = ex.Message; }
-    if (message == null && !conductor.IsRelayRunning) message = "The sandbox's relay has stopped, so HyperNET cannot work.";
-    return Ok(new { ready = message == null, state = message == null ? "running" : "failing", message });
+    string state = power.State, message = null;
+    if (state == "running")
+        try { await sandbox.PingAsync(); }
+        catch (SandboxException ex) when (power.State == "running") { (state, message) = ("failing", ex.Message); }
+        catch (SandboxException) { state = power.State; }       // it stopped while we asked
+    return Ok(new { ready = state == "running", state, message, expectedSeconds = power.LastStartSeconds });
 });
 // A block body: as a single expression this lambda would also fit RequestDelegate, which throws the answer away.
 api.MapGet("/data", async (HttpContext c) => { return Ok(await sandbox.ListAsync(Visitor(c))); });
@@ -99,43 +127,36 @@ api.MapGet("/board", async (HttpContext c) => { Visitor(c); return Ok(await sand
 api.MapPost("/board", async (HttpContext c, BoardPost post) => Ok(await sandbox.PostAsync(Visitor(c), post?.Name, post?.Text)));
 api.MapPost("/demos/{name}", async (HttpContext c, string name) => Ok(new { demo = name, output = await sandbox.RunDemoAsync(Visitor(c), name) })).RequireRateLimiting("demo");
 api.MapPost("/compare", async (HttpContext c, CompareRequest body) => Ok(await sandbox.CompareAsync(Visitor(c), body?.Runs ?? 20))).RequireRateLimiting("demo");
-api.MapPost("/hypernet", (HttpContext c, RunRequest body) => Ok(new { id = sandbox.StartRun(Visitor(c), body?.Players ?? 4).Id })).RequireRateLimiting("demo");
+api.MapPost("/hypernet", async (HttpContext c, RunRequest body) => Ok(new { id = (await sandbox.StartRunAsync(Visitor(c), body?.Players ?? 4)).Id })).RequireRateLimiting("demo");
 api.MapGet("/hypernet/{id}", (HttpContext c, string id, int after = 0) => Ok(sandbox.FindRun(Visitor(c), id).Snapshot(after)));
 
-await conductor.StartAsync(Setting("HOLONET_ADMIN_URI"), Setting("SANDBOX_STATE_DIR", Path.Combine(Path.GetTempPath(), "holonet-sandbox")));
 try
 {
-    await apps.StartAsync();
-    await sandbox.PingAsync();      // not ready until a real call has gone through the conductor
+    if (args.Contains("--check") || !conductor.IsOwned) (await power.UseAsync()).Dispose();
     if (args.Contains("--check")) { Console.WriteLine("The sandbox's conductor started and answered."); return; }   // used when building an image
     _ = Task.Run(async () =>
     {
+        TimeSpan often = TimeSpan.FromSeconds(Math.Clamp((idle ?? TimeSpan.FromMinutes(1)).TotalSeconds / 4, 1, 15));
         int failures = 0;
         while (true)
         {
-            await Task.Delay(TimeSpan.FromMinutes(1));
+            await Task.Delay(often);
+            await Demos.TryAsync("stop the conductor", power.SweepAsync);
+            if (power.State != "running") { failures = 0; continue; }
             await sandbox.SweepAsync(DateTime.UtcNow);
-            try
-            {
-                await sandbox.PingAsync();
-                if (!conductor.IsRelayRunning) throw new InvalidOperationException("the local relay has stopped");
-                failures = 0;
-            }
-            catch (Exception ex)
+            try { await sandbox.PingAsync(); failures = 0; }
+            catch (Exception ex) when (power.State == "running")
             {
                 Console.Error.WriteLine("Sandbox conductor check failed: " + ex.Message);
-                // A shared conductor that has stopped takes the sandbox's connections with it, so there is nothing to wait for.
-                if (++failures >= (conductor.IsOwned ? 3 : 1)) { Environment.ExitCode = 1; app.Lifetime.StopApplication(); return; }   // whoever runs this service starts a fresh one
+                // A shared conductor that has stopped takes the sandbox's connections with it, so there is little to wait for.
+                if (++failures >= (conductor.IsOwned ? 8 : 2)) { Environment.ExitCode = 1; app.Lifetime.StopApplication(); return; }   // whoever runs this service starts a fresh one
             }
+            catch (Exception) { failures = 0; }      // it stopped while we asked
         }
     });
     await app.RunAsync();
 }
-finally
-{
-    if (!conductor.IsOwned) await Demos.TryAsync("remove the sandbox's apps", () => apps.StopAsync());     // its own conductor is deleted whole
-    await conductor.StopAsync();
-}
+finally { await power.StopAsync(); }
 
 record SaveRequest(string Value);
 record BoardPost(string Name, string Text);
