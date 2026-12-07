@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed: calls made at the same time on one client could fail or never finish.** The client kept what it knows about each request in plain dictionaries, so parallel calls could throw "Operations that change non-concurrent collections must have exclusive access" or lose an answer. They are now thread-safe (`RequestLookup`), for the app and admin clients. For classes that derive from the client: the type of `_requestTypeLookup`, `_pendingRequests` and the `GetItemFromCache` and `TrackPendingCall` parameters changed to `RequestLookup`.
+
 ## v4.6.2 - 2026-11-25
 
 More `dotnet new` templates: every common .NET app, library and test project type now has a HoloNET template (45 in all), generated from the standard .NET templates by `templates/build_templates.py`.

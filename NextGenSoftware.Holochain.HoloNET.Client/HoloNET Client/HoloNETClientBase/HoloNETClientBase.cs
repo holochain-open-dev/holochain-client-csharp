@@ -36,7 +36,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Action<string>> _pendingCompletions = new System.Collections.Concurrent.ConcurrentDictionary<string, Action<string>>();
 
         /// <summary>Registers how to fail the call waiting on <paramref name="completions"/>[<paramref name="id"/>].</summary>
-        protected void TrackPendingCall<T>(string id, Dictionary<string, TaskCompletionSource<T>> completions) where T : HoloNETDataReceivedBaseEventArgs, new()
+        protected void TrackPendingCall<T>(string id, RequestLookup<TaskCompletionSource<T>> completions) where T : HoloNETDataReceivedBaseEventArgs, new()
         {
             _pendingCompletions[id] = reason =>
             {
@@ -190,14 +190,14 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 
         protected int _currentId = 0;
         protected MessagePackSerializerOptions messagePackSerializerOptions = MessagePackSerializerOptions.Standard.WithSecurity(MessagePackSecurity.UntrustedData);
-        protected List<string> _pendingRequests = new List<string>();
+        protected RequestLookup<bool> _pendingRequests = new RequestLookup<bool>();
         protected bool _connectingAsync = false;
         protected bool _updateDnaHashAndAgentPubKey = true;
         // Shared on purpose (the admin client authorizes credentials that app clients sign with), so it must be thread-safe:
         // concurrent clients writing to a plain Dictionary threw in Dictionary.TryInsert.
         //protected static Dictionary<string, SigningCredentials> _signingCredentialsForCell = new Dictionary<string, SigningCredentials>();
         protected static System.Collections.Concurrent.ConcurrentDictionary<string, SigningCredentials> _signingCredentialsForCell = new System.Collections.Concurrent.ConcurrentDictionary<string, SigningCredentials>();
-        protected Dictionary<string, HoloNETRequestType> _requestTypeLookup = new Dictionary<string, HoloNETRequestType>();
+        protected RequestLookup<HoloNETRequestType> _requestTypeLookup = new RequestLookup<HoloNETRequestType>();
 
         //[DllImport("Shlwapi.dll", SetLastError = true, CharSet = CharSet.Auto)]
         //static extern uint AssocQueryString(AssocF flags, AssocStr str, string pszAssoc, string pszExtra, [Out] StringBuilder pszOut, ref uint pcchOut);
@@ -1729,9 +1729,9 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             return result;
         }
    
-        protected virtual string GetItemFromCache(string id, Dictionary<string, string> cache)
+        protected virtual string GetItemFromCache(string id, RequestLookup<string> cache)
         {
-            return cache.ContainsKey(id) ? cache[id] : null;
+            return cache.TryGetValue(id, out string item) ? item : null;
         }
 
         protected virtual void LogEvent(string eventName, HoloNETDataReceivedBaseEventArgs holoNETEvent, string optionalAdditionalLogDetails = "")
