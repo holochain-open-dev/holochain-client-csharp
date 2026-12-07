@@ -88,6 +88,7 @@ api.MapGet("/status", async () =>
 {
     string message = null;
     try { await sandbox.PingAsync(); } catch (SandboxException ex) { message = ex.Message; }
+    if (message == null && !conductor.IsRelayRunning) message = "The sandbox's relay has stopped, so HyperNET cannot work.";
     return Ok(new { ready = message == null, state = message == null ? "running" : "failing", message });
 });
 // A block body: as a single expression this lambda would also fit RequestDelegate, which throws the answer away.
@@ -114,7 +115,12 @@ try
         {
             await Task.Delay(TimeSpan.FromMinutes(1));
             await sandbox.SweepAsync(DateTime.UtcNow);
-            try { await sandbox.PingAsync(); failures = 0; }
+            try
+            {
+                await sandbox.PingAsync();
+                if (!conductor.IsRelayRunning) throw new InvalidOperationException("the local relay has stopped");
+                failures = 0;
+            }
             catch (Exception ex)
             {
                 Console.Error.WriteLine("Sandbox conductor check failed: " + ex.Message);

@@ -49,10 +49,10 @@ public class SandboxRulesTests
     [Fact]
     public void ConductorListensAndLooksOnlyOnThisComputer()
     {
-        string config = SandboxConductor.Configuration("/state", 1234);
+        string config = SandboxConductor.Configuration("/state", 1234, "http://127.0.0.1:5678");
         Assert.Contains("danger_bind_addr: 127.0.0.1", config);
         Assert.DoesNotContain("holochain.org", config);
-        Assert.All(config.Split('\n').Where(l => l.Contains("_url:")), l => Assert.Contains("https://127.0.0.1:", l));
+        Assert.All(config.Split('\n').Where(l => l.Contains("_url:")), l => Assert.EndsWith("http://127.0.0.1:5678", l.TrimEnd()));
     }
 }
 

@@ -32,7 +32,7 @@ jobs:
 
   # As it runs on its own host: the container, two visitors, the page in a browser, and what it uses.
   standalone:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04     # the newest Ubuntu this Playwright can install a browser on
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -57,10 +57,12 @@ jobs:
         run: |
           used() { docker exec sandbox cat /sys/fs/cgroup/cpu.stat | awk '/^usage_usec/ {print $2}'; }
           dotnet build sandbox/HoloNET.Sandbox.TestHarness -c Release
-          a=$(used); began=$(date +%s)
-          dotnet run --no-build -c Release --project sandbox/HoloNET.Sandbox.TestHarness -- http://127.0.0.1:5000 2
+          memory() { echo "memory $1:" $(docker exec sandbox awk '/^(anon|file|inactive_file|kernel) / {printf "%s %d MiB  ", $1, $2 / 1048576}' /sys/fs/cgroup/memory.stat); docker top sandbox -eo rss,comm; }
+          memory before; a=$(used); began=$(date +%s); result=0
+          dotnet run --no-build -c Release --project sandbox/HoloNET.Sandbox.TestHarness -- http://127.0.0.1:5000 2 || result=1
           seconds=$(( $(date +%s) - began )); b=$(used)
           echo "in use: $(( (b - a) / 1000 / seconds ))/1000 of one processor over $seconds s, highest memory ever $(( $(docker exec sandbox cat /sys/fs/cgroup/memory.peak) / 1048576 )) MiB"
+          memory after; sleep 60; memory "a minute later"; exit $result
       - name: The page in a browser, at desktop and phone width
         if: ${{ !cancelled() }}
         run: cd sandbox/browser-check && npm install --no-audit --no-fund && npx playwright install --with-deps chromium && sleep 61 && node check.mjs http://127.0.0.1:5000
@@ -110,11 +112,12 @@ jobs:
           dotnet publish sandbox/HoloNET.Sandbox -c Release -o out
           dotnet build sandbox/HoloNET.Sandbox.TestHarness -c Release
           began=$(date +%s%N)
-          (cd out && SANDBOX_MODE=web4 HOLONET_ADMIN_URI=ws://127.0.0.1:65464 ASPNETCORE_URLS=http://127.0.0.1:5000 exec dotnet HoloNET.Sandbox.dll > ../service.log 2>&1) &
+          (cd out && SANDBOX_MODE=web4 SANDBOX_CONDUCTOR_VERSION=0.7.1 HOLONET_ADMIN_URI=ws://127.0.0.1:65464 ASPNETCORE_URLS=http://127.0.0.1:5000 exec dotnet HoloNET.Sandbox.dll > ../service.log 2>&1) &
           for i in $(seq 1 240); do curl -sf http://127.0.0.1:5000/api/sandbox/holonet/status && break; sleep 0.5; done
           echo; echo "ready after $(( ($(date +%s%N) - began) / 1000000 )) ms"
           ps -eo rss,args | grep -E 'holochain|HoloNET.Sandbox.dll' | grep -v grep
-          dotnet run --no-build -c Release --project sandbox/HoloNET.Sandbox.TestHarness -- http://127.0.0.1:5000 2
+          dotnet run --no-build -c Release --project sandbox/HoloNET.Sandbox.TestHarness -- http://127.0.0.1:5000 2 || result=1
           ps -eo rss,args | grep -E 'holochain|HoloNET.Sandbox.dll' | grep -v grep
+          exit ${result:-0}
       - if: always()
         run: tail -n 50 service.log conductor.log

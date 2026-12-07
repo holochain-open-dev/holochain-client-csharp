@@ -11,10 +11,14 @@ namespace HoloNETSandbox
     {
         public const string Version = "0.7.1";
         private Admin _admin;
+        private LocalRelay _relay;
         private string _state;
 
         public string AdminUri { get; private set; }
         public bool IsOwned => _state != null;
+
+        /// <summary>HyperNET's messages go through the relay, which a call to the conductor does not test.</summary>
+        public bool IsRelayRunning => !IsOwned || _relay is { IsRunning: true };
 
         public async Task StartAsync(string externalAdminUri, string stateRoot)
         {
@@ -23,10 +27,11 @@ namespace HoloNETSandbox
             RemoveLeftovers(stateRoot);
             _state = Path.Combine(stateRoot, Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(_state);
+            _relay = await LocalRelay.StartAsync(_state);
             int port = FreePort();
             AdminUri = $"ws://127.0.0.1:{port}";
             string config = Path.Combine(_state, "conductor-config.yaml");
-            await File.WriteAllTextAsync(config, Configuration(_state, port));
+            await File.WriteAllTextAsync(config, Configuration(_state, port, _relay.Url));
             _admin = new Admin(new HoloNETDNA
             {
                 HolochainConductorMode = HolochainConductorModeEnum.UseSystemGlobal,
@@ -54,6 +59,8 @@ namespace HoloNETSandbox
         {
             if (_admin != null) await _admin.DisconnectAsync();
             _admin = null;
+            _relay?.Stop();
+            _relay = null;
             if (_state != null && Directory.Exists(_state))
                 try { Directory.Delete(_state, true); }
                 catch (IOException ex) { Console.Error.WriteLine("The conductor's files are left for the next start to delete: " + ex.Message); }
@@ -61,8 +68,9 @@ namespace HoloNETSandbox
 
         private sealed class Admin(HoloNETDNA dna) : HoloNETClientAdmin(dna) { public string Output => GetConductorOutput(); }
 
-        // Both network addresses are closed local ports (https, because Holochain refuses a plain-text relay): agents on this conductor find each other inside it, and nothing a visitor saves can leave the host.
-        internal static string Configuration(string state, int port) => $"""
+        // Agents send each other signals through a relay, even on one conductor. This one is on the same host, so nothing a visitor saves can leave it;
+        // plain text is only allowed because of that.
+        internal static string Configuration(string state, int port, string relayUrl) => $"""
             tracing_override: "warn"
             data_root_path: '{state}'
             keystore:
@@ -74,11 +82,14 @@ namespace HoloNETSandbox
                   danger_bind_addr: 127.0.0.1
                   allowed_origins: "*"
             network:
-              bootstrap_url: https://127.0.0.1:9/
-              relay_url: https://127.0.0.1:9/
+              bootstrap_url: {relayUrl}
+              relay_url: {relayUrl}
+              advanced:
+                irohTransport:
+                  relayAllowPlainText: true
             """;
 
-        // If the service was killed, its conductor can outlive it. Every conductor started here has its state folder on its command line.
+        // If the service was killed, its conductor can outlive it. Every conductor and relay started here has its state folder on its command line.
         private static void RemoveLeftovers(string stateRoot)
         {
             if (OperatingSystem.IsLinux())
@@ -86,14 +97,14 @@ namespace HoloNETSandbox
                     try
                     {
                         string[] command = File.ReadAllText(Path.Combine(folder, "cmdline")).Split('\0');
-                        if (Path.GetFileName(command[0]) == "holochain" && command.Any(a => a.StartsWith(stateRoot + "/", StringComparison.Ordinal)))
+                        if (Path.GetFileName(command[0]) is "holochain" or LocalRelay.Program && command.Any(a => a.StartsWith(stateRoot + "/", StringComparison.Ordinal)))
                             using (var process = Process.GetProcessById(int.Parse(Path.GetFileName(folder)))) { process.Kill(); process.WaitForExit(5000); }
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { /* It has already exited, or belongs to someone else. */ }
             if (Directory.Exists(stateRoot)) Directory.Delete(stateRoot, true);
         }
 
-        private static int FreePort()
+        internal static int FreePort()
         {
             using var listener = new TcpListener(IPAddress.Loopback, 0);
             listener.Start();

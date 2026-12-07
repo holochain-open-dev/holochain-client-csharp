@@ -86,6 +86,14 @@ public class LiveSandboxTests : IClassFixture<SandboxHost>
     }
 
     [Fact]
+    public async Task TheApiDemoAndVisitorsCallsCanOverlap()
+    {
+        using var a = _host.Client(_a); using var b = _host.Client(_b);
+        await Task.WhenAll(Result(a.PostAsync(Base + "demos/api", null)), Result(b.PostAsync(Base + "demos/api", null)), Result(b.PutAsJsonAsync(Base + "data/overlap", new { value = "x" })));
+        await Result(b.DeleteAsync(Base + "data/overlap"));
+    }
+
+    [Fact]
     public async Task TheComparisonMeasuresRealCallsAndSaysWhere()
     {
         using var a = _host.Client(_a);

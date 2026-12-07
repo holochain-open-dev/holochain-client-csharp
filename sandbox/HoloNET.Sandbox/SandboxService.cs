@@ -68,7 +68,7 @@ namespace HoloNETSandbox
                 var items = new List<object>();
                 foreach (string key in session.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray())
                 {
-                    var loaded = await HoloNETAPI.LoadDataAsync(visitor + "-" + key);
+                    var loaded = await HoloNETAPI.LoadDataAsync(visitor + "-" + key, useCache: false);     // from Holochain, not HoloNET's memory
                     if (!loaded.IsSuccess) throw new SandboxException(502, $"Could not load '{key}': {loaded.Message}");
                     items.Add(new { key, value = loaded.Result });
                 }
@@ -141,7 +141,8 @@ namespace HoloNETSandbox
         {
             Session(visitor);
             if (!Demos.Names.Contains(name)) throw new SandboxException(404, "Unknown demo.");
-            return InAPlaceAsync(() => Demos.RunAsync(name, _apps));
+            // The API demo uses the one API client too, so it takes its turn with the visitors' own calls.
+            return InAPlaceAsync(() => name == "api" ? UseApiAsync(() => Demos.RunAsync(name, _apps)) : Demos.RunAsync(name, _apps));
         }
 
         public Task<object> CompareAsync(string visitor, int runs)

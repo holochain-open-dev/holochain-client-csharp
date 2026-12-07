@@ -41,12 +41,12 @@ namespace HoloNETSandbox
             string key = "demo-" + Guid.NewGuid().ToString("N")[..6];
             var saved = await HoloNETAPI.SaveDataAsync(key + "-greeting", "Hello, Holochain!");
             if (!saved.IsSuccess) throw new InvalidOperationException("Save failed: " + saved.Message);
-            log.AppendLine("greeting = " + (await HoloNETAPI.LoadDataAsync(key + "-greeting")).Result);
+            log.AppendLine("greeting = " + (await HoloNETAPI.LoadDataAsync(key + "-greeting", useCache: false)).Result);
             await HoloNETAPI.SaveDataAsync(key + "-visits", 1);
-            log.AppendLine("visits = " + (await HoloNETAPI.LoadDataAsync<int>(key + "-visits")).Result);
+            log.AppendLine("visits = " + (await HoloNETAPI.LoadDataAsync<int>(key + "-visits", useCache: false)).Result);
             await HoloNETAPI.SaveSharedDataAsync("sandbox-demo", key, "9001");
             log.AppendLine("shared score = " + (await HoloNETAPI.LoadSharedDataAsync<int>("sandbox-demo", key)).Result);
-            var missing = await HoloNETAPI.LoadDataAsync(key + "-no-such-key");
+            var missing = await HoloNETAPI.LoadDataAsync(key + "-no-such-key", useCache: false);
             log.AppendLine("missing key: IsSuccess = " + missing.IsSuccess);
             await HoloNETAPI.DeleteDataAsync(key + "-greeting");
             await HoloNETAPI.DeleteDataAsync(key + "-visits");

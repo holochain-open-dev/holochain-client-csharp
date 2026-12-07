@@ -2,7 +2,7 @@
 
   <!-- The HoloNET sandbox: a small web service that lets anyone try HoloNET from a browser (sandbox.holonet.oasisomniverse.one).
        It uses the published HoloNET packages, exactly as your own app would, against a Holochain conductor it starts itself (see ../README.md).
-       It never runs code a visitor sends: the page can only call the fixed operations in SandboxEndpoints.cs. -->
+       It never runs code a visitor sends: the page can only call the fixed operations in Program.cs. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>

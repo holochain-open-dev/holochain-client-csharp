@@ -37,7 +37,7 @@ namespace HoloNETSandbox
             var operations = new (string Name, Func<Task<bool>> Work)[]
             {
                 ("save", async () => (await HoloNETAPI.SaveDataAsync(key, payload)).IsSuccess),
-                ("load", async () => await HoloNETAPI.LoadDataAsync(key) is { IsSuccess: true } loaded && loaded.Result == payload),
+                ("load", async () => await HoloNETAPI.LoadDataAsync(key, useCache: false) is { IsSuccess: true } loaded && loaded.Result == payload),
                 ("delete", async () => (await HoloNETAPI.DeleteDataAsync(key)).IsSuccess)
             };
             var times = operations.ToDictionary(o => o.Name, _ => new List<double>());

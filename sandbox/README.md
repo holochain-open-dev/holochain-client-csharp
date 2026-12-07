@@ -25,7 +25,7 @@ The same service, page and operations run in two places. `SANDBOX_MODE` is the n
 | **Path** | page, WEB4 API, this service, the conductor WEB4 already runs | page, this service, its own conductor |
 | **Where** | a separate process in the WEB4 container, started when a visitor needs it and stopped when nobody does | its own container (`Dockerfile`), or your computer |
 | **Who the visitor is** | WEB4 signs each one in as a throwaway avatar and passes the request on with a token only the two processes know (`SANDBOX_GATEWAY_TOKEN`); without it a request gets a 404 | the service hands out a random session |
-| **Holochain network** | the conductor is on Holochain's public test network | no public network |
+| **Holochain network** | the conductor is on Holochain's public test network | none: Holochain's own relay runs beside the conductor, on the same host only |
 
 In both, the service's apps on the conductor have names starting with `sbx-`, their own agents and a random network seed made at each start, so they are on a Holochain network of their own.
 They are temporary: when the service stops, everything in them, the board included, is removed. On a shared conductor nothing else is touched.
