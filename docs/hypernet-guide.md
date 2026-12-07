@@ -18,7 +18,7 @@ dotnet add package NextGenSoftware.Holochain.HoloNET.HyperNET
 | **Reliability when you need it** | Messages are fire-and-forget by default, which suits state the next update replaces. Reliable messages are acknowledged, re-sent, delivered exactly once, or reported as failed. |
 | **Presence** | Joins and leaves are announced by signal. The zone list is re-read from the DHT every `PeerRefreshInterval` to catch missed signals, and a heartbeat every `HeartbeatInterval` keeps idle players from timing out. |
 
-Because of the area of interest, **each player's traffic depends on how crowded their surroundings are, not on how many players are online**. That's what lets the number of players grow without a central limit.
+A player's traffic depends on two things: **how crowded their surroundings are, and how many players are in their zone**. Every `FarUpdateEvery`th position update, every heartbeat and every join or leave notice goes to the whole zone, and each refresh reads the whole zone list. Players in other zones cost nothing, so keep zones to a moderate size and grow the world by adding zones.
 
 ## A session
 
