@@ -322,7 +322,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                 string requestId = __requestId; // see RetrieveAgentPubKeyAndDnaHashFromConductorAsync
                 var appInfoRetrieved = new TaskCompletionSource<AppInfoCallBackEventArgs>(TaskCreationOptions.RunContinuationsAsynchronously);
                 _taskCompletionAppInfoRetrieved[requestId] = appInfoRetrieved;
-                TrackPendingCall(requestId, _taskCompletionAppInfoRetrieved);
+                TrackRequest(requestId, _taskCompletionAppInfoRetrieved);
 
                 if (!string.IsNullOrEmpty(roleName))
                     _roleLookup[requestId] = roleName;
@@ -735,8 +735,11 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 
                 if (matchIdToZomeFuncInCallback || HoloNETDNA.EnforceRequestToResponseIdMatchingBehaviour != EnforceRequestToResponseIdMatchingBehaviour.Ignore)
                 {
-                    _zomeLookup[id] = zome;
-                    _funcLookup[id] = function;
+                    lock (_requestsLock)
+                    {
+                        _zomeLookup[id] = zome;
+                        _funcLookup[id] = function;
+                    }
                 }
 
                 if (callback != null)
@@ -798,7 +801,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                     Task<ZomeFunctionCallBackEventArgs> zomeResultTask = _taskCompletionZomeCallBack[id].Task;
 
                     //await SendHoloNETRequestAsync(holoNETData, HoloNETRequestType.ZomeCall, id);
-                    TrackPendingCall(id, _taskCompletionZomeCallBack);
+                    TrackRequest(id, _taskCompletionZomeCallBack);
                     await SendTrackedRequestAsync(holoNETData, HoloNETRequestType.ZomeCall, id);
 
                     if (zomeResultCallBackMode == ConductorResponseCallBackMode.WaitForHolochainConductorResponse)
@@ -1547,7 +1550,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 
             taskCompletionCallBack[id] = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
             Task<T> returnValue = taskCompletionCallBack[id].Task;
-            TrackPendingCall(id, taskCompletionCallBack);
+            TrackRequest(id, taskCompletionCallBack);
             //await SendHoloNETRequestAsync(holoNETData, requestType, id);
             await SendTrackedRequestAsync(holoNETData, requestType, id);
 

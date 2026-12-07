@@ -2012,7 +2012,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 
             _taskCompletionCallBack[id] = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
             Task<T> returnValue = _taskCompletionCallBack[id].Task;
-            TrackPendingCall(id, _taskCompletionCallBack);
+            TrackRequest(id, _taskCompletionCallBack);
             //await SendHoloNETRequestAsync(holoNETData, requestType, id);
             await SendTrackedRequestAsync(holoNETData, requestType, id);
 

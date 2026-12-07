@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Fixed: calls made at the same time on one client could fail or never finish.** The client kept what it knows about each request in plain dictionaries, so parallel calls could throw "Operations that change non-concurrent collections must have exclusive access" or lose an answer. They are now thread-safe (`RequestLookup`), for the app and admin clients. For classes that derive from the client: the type of `_requestTypeLookup`, `_pendingRequests` and the `GetItemFromCache` and `TrackPendingCall` parameters changed to `RequestLookup`.
+- **Fixed: calls made at the same time on one client could fail or never finish.** The client kept what it knows about each request in plain dictionaries, so parallel calls could throw "Operations that change non-concurrent collections must have exclusive access" or lose an answer. They are now thread-safe, for the app and admin clients. Nothing public or protected changed, so classes that derive from the client still compile and run.
 
 ## v4.6.2 - 2026-11-25
 

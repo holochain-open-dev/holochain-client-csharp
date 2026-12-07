@@ -310,7 +310,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                         //response.HoloNETResponseType = HoloNETResponseType.AppMemproofsProvided;
                         // Generic Ok: route by the request that asked for it (send_direct_signal or provide_memproofs).
                         // AppResponse::Ok answers provide_memproofs, send_direct_signal and enable_app.
-                        _requestTypeLookup.TryGetValue(response.id.ToString(), out HoloNETRequestType okRequest);
+                        TryGetRequestType(response.id.ToString(), out HoloNETRequestType okRequest);
                         response.HoloNETResponseType = okRequest == HoloNETRequestType.AppSendDirectSignal ? HoloNETResponseType.AppDirectSignalSent
                             : okRequest == HoloNETRequestType.AppEnableApp ? HoloNETResponseType.AppEnabledViaAppInterface
                             : HoloNETResponseType.AppMemproofsProvided;
@@ -327,9 +327,14 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 
                 holoNETDataReceivedEventArgs = CreateHoloNETArgs<HoloNETDataReceivedEventArgs>(response, dataReceivedEventArgs);
 
+                bool isPending;
+
+                lock (_requestsLock)
+                    isPending = _pendingRequests.Remove(id);
+
                 if (HoloNETDNA.EnforceRequestToResponseIdMatchingBehaviour != EnforceRequestToResponseIdMatchingBehaviour.Ignore
                     && !isSignal // signals are unsolicited and carry no request id
-                    && !_pendingRequests.ContainsKey(id))
+                    && !isPending)
                 {
                     holoNETDataReceivedEventArgs.IsError = HoloNETDNA.EnforceRequestToResponseIdMatchingBehaviour == EnforceRequestToResponseIdMatchingBehaviour.Error;
                     //holoNETDataReceivedEventArgs.IsCallSuccessful = false;
@@ -339,7 +344,6 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                         holoNETDataReceivedEventArgs.Message = string.Concat(holoNETDataReceivedEventArgs.Message, " HoloNETDNA.EnforceRequestToResponseIdMatchingBehaviour is set to Error so Aborting Request.");
                 }
 
-                _pendingRequests.Remove(id);
                 response.IsError = holoNETDataReceivedEventArgs.IsError;
             }
             catch (Exception ex)

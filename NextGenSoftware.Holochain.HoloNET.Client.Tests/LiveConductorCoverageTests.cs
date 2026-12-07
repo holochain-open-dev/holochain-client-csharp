@@ -106,6 +106,56 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
         }
 
         [SkippableFact]
+        public async Task Live_ZomeCallsFromManyThreadsOnOneClient_AllGetTheirOwnAnswer()
+        {
+            RequireConductorAndHapp();
+            await WithInstalledApp(async (admin, appId, app) =>
+            {
+                string[] usernames = Enumerable.Range(0, 8).Select(i => "par-" + i + "-" + Guid.NewGuid().ToString("N").Substring(0, 8)).ToArray();
+                foreach (string username in usernames)
+                {
+                    var created = await Step("create_avatar", app.HoloNETClientAppAgent.CallZomeFunctionAsync("oasis", "create_avatar", NewAvatar(username)));
+                    Assert.False(created.IsError, "create_avatar: " + created.Message);
+                }
+
+                // 16 threads, each with 25 calls in flight. Every call must come back with the avatar it asked for.
+                await Step("parallel get_avatar_by_username", Task.WhenAll(Enumerable.Range(0, 16).Select(thread => Task.Run(() => Task.WhenAll(Enumerable.Range(0, 25).Select(async i =>
+                {
+                    string username = usernames[(thread + i) % usernames.Length];
+                    var loaded = await app.HoloNETClientAppAgent.CallZomeFunctionAsync("oasis", "get_avatar_by_username", username);
+                    Assert.False(loaded.IsError, "get_avatar_by_username: " + loaded.Message);
+                    Assert.Equal(username, loaded.KeyValuePair["username"]);
+                    return true;
+                }))))), 180);
+            });
+        }
+
+        [SkippableFact]
+        public async Task Live_AdminCallsFromManyThreadsOnOneClient_AllGetTheirOwnAnswer()
+        {
+            RequireConductorAndHapp();
+            var admin = NewAdmin();
+            Assert.False((await admin.ConnectAsync(AdminUri)).IsError);
+            try
+            {
+                // Two kinds of request mixed on 16 threads: each needs an answer of its own kind, and no two calls may get the same new key.
+                string[][] keys = await Step("parallel admin calls", Task.WhenAll(Enumerable.Range(0, 16).Select(thread => Task.Run(() => Task.WhenAll(Enumerable.Range(0, 8).Select(async i =>
+                {
+                    var dnas = admin.ListDnasAsync();
+                    var key = await admin.GenerateAgentPubKeyAsync();
+                    Assert.False(key.IsError, "generate_agent_pub_key: " + key.Message);
+                    Assert.False((await dnas).IsError, "list_dnas: " + (await dnas).Message);
+                    return key.AgentPubKey;
+                }))))), 180);
+                Assert.Equal(16 * 8, keys.SelectMany(k => k).Where(k => !string.IsNullOrEmpty(k)).Distinct().Count());
+            }
+            finally
+            {
+                await admin.DisconnectAsync();
+            }
+        }
+
+        [SkippableFact]
         public async Task Live_AppInfo_DescribesTheInstalledApp()
         {
             RequireConductorAndHapp();

@@ -320,15 +320,19 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             if (response != null && response.type != null && response.type.ToUpper() == "SIGNAL")
                 RaiseSignalReceivedEvent(ProcessResponeError<SignalCallBackEventArgs>(response, dataReceivedEventArgs, "Signal", msg));
 
-            if (response != null && response.id > 0 && _requestTypeLookup != null && _requestTypeLookup.ContainsKey(response.id.ToString()))
+            if (response != null && response.id > 0 && TryGetRequestType(response.id.ToString(), out HoloNETRequestType requestType))
             {
-                switch (_requestTypeLookup[response.id.ToString()])
+                switch (requestType)
                 {
                     case HoloNETRequestType.ZomeCall:
                         {
                             ZomeFunctionCallBackEventArgs args = ProcessResponeError<ZomeFunctionCallBackEventArgs>(response, dataReceivedEventArgs, "ZomeCall", msg);
-                            args.Zome = GetItemFromCache(response != null ? response.id.ToString() : "", _zomeLookup);
-                            args.ZomeFunction = GetItemFromCache(response != null ? response.id.ToString() : "", _funcLookup);
+                            lock (_requestsLock)
+                            {
+                                args.Zome = GetItemFromCache(response.id.ToString(), _zomeLookup);
+                                args.ZomeFunction = GetItemFromCache(response.id.ToString(), _funcLookup);
+                            }
+
                             RaiseZomeDataReceivedEvent(args);
                         }
                         break;
@@ -582,8 +586,12 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             ZomeFunctionCallBackEventArgs zomeFunctionCallBackArgs = new ZomeFunctionCallBackEventArgs();
 
             zomeFunctionCallBackArgs = CreateHoloNETArgs<ZomeFunctionCallBackEventArgs>(response, dataReceivedEventArgs);
-            zomeFunctionCallBackArgs.Zome = GetItemFromCache(id, _zomeLookup);
-            zomeFunctionCallBackArgs.ZomeFunction = GetItemFromCache(id, _funcLookup);
+
+            lock (_requestsLock)
+            {
+                zomeFunctionCallBackArgs.Zome = GetItemFromCache(id, _zomeLookup);
+                zomeFunctionCallBackArgs.ZomeFunction = GetItemFromCache(id, _funcLookup);
+            }
 
             try
             {
@@ -1198,8 +1206,12 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             _taskCompletionZomeCallBack.TryGetValue(id, out TaskCompletionSource<ZomeFunctionCallBackEventArgs> completion);
             bool cache = _cacheZomeReturnDataLookup.TryGetValue(id, out bool cacheFlag) && cacheFlag;
 
-            _zomeLookup.Remove(id);
-            _funcLookup.Remove(id);
+            lock (_requestsLock)
+            {
+                _zomeLookup.Remove(id);
+                _funcLookup.Remove(id);
+            }
+
             _callbackLookup.Remove(id);
             _entryDataObjectTypeLookup.Remove(id);
             _entryDataObjectLookup.Remove(id);
