@@ -1,0 +1,7 @@
+{
+  "name": "holonet-sandbox-browser-check",
+  "private": true,
+  "type": "module",
+  "scripts": { "check": "node check.mjs" },
+  "dependencies": { "playwright": "1.56.1" }
+}

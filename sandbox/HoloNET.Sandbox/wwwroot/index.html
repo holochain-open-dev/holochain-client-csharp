@@ -58,6 +58,13 @@ pre{background:var(--bg-card2);border:1px solid var(--border);border-radius:6px;
 .chip[aria-pressed=true]{background:var(--violet);border-color:var(--violet);color:#fff}
 details{margin-top:14px}summary{cursor:pointer;color:var(--heading-sub)}
 footer{border-top:1px solid var(--border);padding:24px 20px;text-align:center;color:var(--text-dim);font-size:14px}
+#zone{width:100%;max-width:420px;aspect-ratio:1;background:var(--bg-card2);border:1px solid var(--border);border-radius:6px;display:block}
+#zone text{font-family:'Share Tech Mono',monospace;font-size:4px;fill:var(--heading)}
+.live{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:18px;align-items:start}
+#hn-log{height:260px;margin-top:12px;font-size:12px}
+select{background:var(--bg-card2);border:1px solid var(--border);border-radius:6px;color:var(--heading);padding:10px 12px;font-size:14px}
+.where{border-left:3px solid var(--gold);padding:8px 14px;margin:14px 0;background:var(--bg-card2);font-size:16px}
+@media (max-width:760px){.live{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:600px){main{padding:24px 16px 60px}.panel{padding:14px}input.key{width:100%}}
 </style>
 </head>
@@ -74,14 +81,17 @@ footer{border-top:1px solid var(--border);padding:24px 20px;text-align:center;co
 
 <main>
   <h1>HoloNET Sandbox</h1>
-  <p class="lead">Try HoloNET with nothing to install. This page talks to a real Holochain conductor through the HoloNET API: save and load your own data, post to a board that every visitor shares, and run the API, Client, ORM and HyperNET demos.</p>
-  <p><span class="status" role="status" aria-live="polite"><span class="dot" id="dot"></span><span id="status-text">Connecting to the sandbox...</span></span></p>
-  <p class="note">The sandbox is shared and public: don't put anything private in it. Your keys disappear after 30 minutes idle, and the board keeps the latest 100 messages.</p>
+  <p class="lead">Try HoloNET with nothing to install. This page talks to a real Holochain conductor through HoloNET: save and load your own data, post to a board that every visitor shares, run the API, Client and ORM demos, and watch players meet in a HyperNET zone.</p>
+  <p><span class="status" role="status" aria-live="polite"><span class="dot" id="dot"></span><span id="status-text">Checking the sandbox...</span></span></p>
+  <div class="row" style="margin-top:16px"><button class="btn" id="start" type="button">Start the sandbox</button></div>
+  <div class="err" id="start-err" role="alert"></div>
+  <p class="note">The sandbox is shared and public: don't put anything private in it. Starting creates a throwaway visitor, with no sign-up. Your keys are deleted after 30 minutes without use, the board keeps the latest 100 messages, and when nobody has used the sandbox for about 10 minutes its conductor stops and everything in it is deleted.</p>
 
   <div class="tabs" role="tablist">
     <button class="tab" role="tab" id="tab-store" aria-selected="true" aria-controls="panel-store">Your data</button>
     <button class="tab" role="tab" id="tab-board" aria-selected="false" aria-controls="panel-board">Shared board</button>
     <button class="tab" role="tab" id="tab-demos" aria-selected="false" aria-controls="panel-demos">Run a demo</button>
+    <button class="tab" role="tab" id="tab-hypernet" aria-selected="false" aria-controls="panel-hypernet">HyperNET live</button>
   </div>
 
   <section class="panel" id="panel-store" role="tabpanel" aria-labelledby="tab-store">
@@ -89,7 +99,7 @@ footer{border-top:1px solid var(--border);padding:24px 20px;text-align:center;co
     <form class="row" id="store-form">
       <input class="key" id="key" placeholder="key" aria-label="Key" maxlength="40" required>
       <input class="val" id="value" placeholder="value" aria-label="Value" maxlength="500">
-      <button class="btn" type="submit">Save</button>
+      <button class="btn needs-start" type="submit" disabled>Save</button>
     </form>
     <div class="err" id="store-err" role="alert"></div>
     <table><thead><tr><th>Key</th><th>Value</th><th></th></tr></thead><tbody id="store-rows"></tbody></table>
@@ -104,8 +114,8 @@ await HoloNETAPI.DeleteDataAsync("greeting");</pre>
     <form class="row" id="board-form">
       <input class="key" id="board-name" placeholder="your name" aria-label="Your name" maxlength="24">
       <input class="val" id="board-text" placeholder="say something" aria-label="Message" maxlength="280" required>
-      <button class="btn violet" type="submit">Post</button>
-      <button class="btn ghost" type="button" id="board-refresh">Refresh</button>
+      <button class="btn violet needs-start" type="submit" disabled>Post</button>
+      <button class="btn ghost needs-start" type="button" id="board-refresh" disabled>Refresh</button>
     </form>
     <div class="err" id="board-err" role="alert"></div>
     <div id="board-list"></div>
@@ -115,9 +125,36 @@ await HoloNETAPI.DeleteDataAsync("greeting");</pre>
     <p class="lead">One click runs the same demo that <code>dotnet new holonet-...</code> gives you, on the sandbox's conductor. The code is fixed: the page can't run anything else.</p>
     <div class="demo-tabs" id="demo-chips"></div>
     <pre id="demo-code"></pre>
-    <div class="row"><button class="btn violet" id="demo-run" type="button">Run this demo</button></div>
+    <div class="row"><button class="btn violet needs-start" id="demo-run" type="button" disabled>Run this demo</button></div>
     <div class="err" id="demo-err" role="alert"></div>
     <pre id="demo-out" aria-live="polite">The result appears here.</pre>
+  </section>
+
+  <section class="panel" id="panel-hypernet" role="tabpanel" aria-labelledby="tab-hypernet" hidden>
+    <p class="lead">Players join a zone, move, message each other and leave, with <code>HyperNETSession</code>. Each player is a separate Holochain agent, and they talk to each other directly, with no game server.</p>
+    <p class="where"><b>What runs where:</b> all the players in this run are on the sandbox's own server, on one conductor. The times below are really measured, but they are HyperNET and Holochain's own cost. They don't include the internet between real players, which you would add on top.</p>
+    <div class="row">
+      <select id="hn-players" aria-label="Number of players"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option></select>
+      <button class="btn violet" id="hn-run" type="button" disabled>Run with these players</button>
+    </div>
+    <div class="err" id="hn-err" role="alert"></div>
+    <p class="note" id="hn-state" role="status">Not started.</p>
+    <div class="live" style="margin-top:12px">
+      <svg id="zone" viewBox="0 0 100 100" role="img" aria-label="The zone, as Alice's client sees it"></svg>
+      <div>
+        <table><thead><tr><th>Measured in this run</th><th>Median</th><th>95%</th><th>Slowest</th><th>Samples</th></tr></thead><tbody id="hn-figures"></tbody></table>
+        <p class="note" id="hn-messages"></p>
+        <pre id="hn-log" tabindex="0" aria-label="What happened"></pre>
+      </div>
+    </div>
+    <p class="note">The map shows the zone as Alice's client sees it: the other players are drawn where their updates told her they are.</p>
+    <pre>var session = new HyperNETSession(client, zone, "Alice", new HyperNETOptions());
+session.OnPeerMoved += (s, e) => Draw(e.Peer.PlayerName, e.Peer.Position);
+session.OnMessage += (s, e) => Show(e.From.PlayerName, e.Payload);
+await session.JoinAsync();
+await session.UpdatePositionAsync(new HyperNETVector3(x, y, 0));
+await session.SendAsync("chat", bytes, HyperNETTarget.Zone, reliable: true);
+double? roundTrip = await session.PingAsync(bob);</pre>
   </section>
 
   <h2>Take it home</h2>
@@ -128,10 +165,10 @@ await HoloNETAPI.DeleteDataAsync("greeting");</pre>
   </div>
 
   <details>
-    <summary>Backend settings</summary>
-    <p class="note">The sandbox backend is a small service, in <a href="https://github.com/holochain-open-dev/holochain-client-csharp/tree/main/sandbox">sandbox/</a> in the HoloNET repository. To run your own, see its README, then point this page at it:</p>
+    <summary>Use your own sandbox</summary>
+    <p class="note">The sandbox backend is a small service, in <a href="https://github.com/holochain-open-dev/holochain-client-csharp/tree/main/sandbox">sandbox/</a> in the HoloNET repository. To run one on this computer, see its README, then open the address it prints, or point this page at it:</p>
     <div class="row" style="margin-top:10px">
-      <input class="val" id="api-base" aria-label="Sandbox backend URL" placeholder="https://...">
+      <input class="val" id="api-base" aria-label="Sandbox backend URL" placeholder="http://localhost:5000">
       <button class="btn ghost" type="button" id="api-save">Use this backend</button>
     </div>
   </details>
@@ -142,121 +179,218 @@ await HoloNETAPI.DeleteDataAsync("greeting");</pre>
 <script>
 (function () {
   'use strict';
-  var HOSTED = 'https://api.sandbox.holonet.oasisomniverse.one';
-  var onStaticHost = location.hostname === 'sandbox.holonet.oasisomniverse.one';
-  var base = onStaticHost ? HOSTED : location.origin;      // served by the sandbox service itself: same origin
-  try { var saved = localStorage.getItem('holonet-sandbox-api'); if (saved) base = saved; } catch (e) {}
-  var sid = null;
+  // The live page uses the dev WEB4 API, which runs the sandbox beside it. Served by the sandbox service itself, the page uses that instead.
+  var HOSTED = 'https://dev.api.web4.oasisomniverse.one';
+  var hosted = location.hostname === 'sandbox.holonet.oasisomniverse.one' || /\.vercel\.app$/.test(location.hostname);
+  var LOCAL = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+  var base = hosted ? HOSTED : location.origin;
+  try { var saved = localStorage.getItem('holonet-sandbox-api'); if (saved && LOCAL.test(saved)) base = saved; } catch (e) {}
+  var token = null, started = false;
 
   function $(id) { return document.getElementById(id); }
   function el(tag, text, cls) { var e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; }
-
-  async function api(method, path, body) {
-    var res = await fetch(base + path, { method: method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
-    var data = null;
-    try { data = await res.json(); } catch (e) {}
-    if (!res.ok) { var err = new Error((data && data.error) || ('The sandbox answered ' + res.status)); err.status = res.status; throw err; }
-    return data;
-  }
   function say(id, msg) { $(id).textContent = msg || ''; }
+  function show(ok, text) { $('dot').className = 'dot' + (ok === true ? ' ok' : ok === false ? ' bad' : ''); $('status-text').textContent = text; }
+  function wait(ms) { return new Promise(function (done) { setTimeout(done, ms); }); }
 
-  // ---- connection and session ----
-  async function startSession() {
-    var s = await api('POST', '/api/session');
-    sid = s.sessionId;
-    try { sessionStorage.setItem('holonet-sandbox-session', sid); } catch (e) {}
+  async function request(method, path, body) {
+    var headers = {}, res, data = null;
+    if (body) headers['Content-Type'] = 'application/json';
+    if (token) headers.Authorization = 'Bearer ' + token;
+    try { res = await fetch(base + '/api/sandbox/' + path, { method: method, headers: headers, body: body ? JSON.stringify(body) : undefined }); }
+    catch (e) { throw new Error('Cannot reach the sandbox (' + base + ').'); }
+    try { data = await res.json(); } catch (e) {}
+    while (data && data.result && typeof data.result === 'object' && 'isError' in data.result) data = data.result;
+    if (!res.ok || !data || data.isError) {
+      var err = new Error((data && data.message) || (res.status === 404 ? 'The HoloNET sandbox is not running on this server.' : 'The sandbox answered ' + res.status + '.'));
+      err.status = res.status; throw err;
+    }
+    return data.result;
   }
-  async function connect() {
-    $('api-base').value = base;
-    try {
-      var st = await api('GET', '/api/status');
-      $('dot').className = 'dot ' + (st.ready ? 'ok' : 'bad');
-      $('status-text').textContent = st.ready ? 'Connected to a Holochain conductor' : ('The sandbox is up but its conductor is not answering' + (st.message ? ': ' + st.message : ''));
-      if (st.ready) {
-        try { sid = sessionStorage.getItem('holonet-sandbox-session'); } catch (e) {}
-        if (sid) { try { await refreshStore(); } catch (e) { sid = null; } }
-        if (!sid) { await startSession(); await refreshStore(); }
-        refreshBoard();
-      }
-    } catch (e) {
-      $('dot').className = 'dot bad';
-      $('status-text').textContent = 'Cannot reach the sandbox backend (' + base + ').';
-      say('store-err', 'The hosted sandbox is not available right now. You can run it yourself: see the README in sandbox/ in the HoloNET repository, or use the Backend settings below.');
+  async function newVisitor() {
+    token = null;
+    token = (await request('POST', 'session')).jwtToken;
+    try { sessionStorage.setItem('holonet-sandbox-token', token); } catch (e) {}
+  }
+  // One visitor lasts as long as its session. When that has ended, carry on as a new one and say so.
+  async function api(method, path, body) {
+    if (!started) throw new Error('Press "Start the sandbox" first.');
+    try { return await request(method, 'holonet/' + path, body); }
+    catch (e) {
+      if (e.status !== 401) throw e;
+      await newVisitor();
+      throw new Error('Your visitor session had ended, so you now have a new, empty one. Please try again.');
     }
   }
 
+  // ---- starting ----
+  async function check() {
+    try {
+      var st = await request('GET', 'holonet/status');
+      if (st.ready) show(true, started ? 'Connected to a Holochain conductor' : 'A Holochain conductor is running');
+      else if (st.message) show(false, 'The conductor is not answering: ' + st.message);
+      else show(null, st.state === 'starting' ? 'The conductor is starting' : 'The conductor is asleep. It starts when you do.');
+      return st;
+    } catch (e) {
+      show(false, 'The sandbox is not available right now');
+      say('start-err', e.message + ' Please try again later, or run the sandbox on your own computer: see "Use your own sandbox" below.');
+      return null;
+    }
+  }
+  async function start() {
+    $('start').disabled = true; say('start-err', '');
+    var began = Date.now();
+    var ticking = setInterval(function () { show(null, 'Starting your session and the conductor... ' + Math.round((Date.now() - began) / 1000) + ' s'); }, 1000);
+    try {
+      if (!token) await newVisitor();
+      started = true;
+      try { await refreshStore(); } catch (e) { if (!/new, empty one/.test(e.message)) throw e; await refreshStore(); }
+      clearInterval(ticking);
+      $('start').hidden = true;
+      document.querySelectorAll('.needs-start, #hn-run').forEach(function (b) { b.disabled = false; });
+      await check(); refreshBoard();
+    } catch (e) {
+      clearInterval(ticking); started = false; $('start').disabled = false;
+      show(false, 'The sandbox did not start'); say('start-err', e.message);
+    }
+  }
+  $('start').addEventListener('click', start);
+
   // ---- your data ----
   async function refreshStore() {
-    var data = await api('GET', '/api/store/' + sid);
-    var body = $('store-rows'); body.replaceChildren();
-    data.items.forEach(function (it) {
-      var tr = el('tr'); tr.appendChild(el('td', it.key)); tr.appendChild(el('td', it.value == null ? '(unreadable)' : it.value));
-      var td = el('td'); var del = el('button', 'Delete', 'btn ghost'); del.type = 'button';
-      del.addEventListener('click', async function () { try { await api('DELETE', '/api/store/' + sid + '/' + encodeURIComponent(it.key)); await refreshStore(); } catch (e) { say('store-err', e.message); } });
+    var items = await api('GET', 'data'), body = $('store-rows'); body.replaceChildren();
+    items.forEach(function (it) {
+      var tr = el('tr'); tr.appendChild(el('td', it.key)); tr.appendChild(el('td', it.value));
+      var td = el('td'), del = el('button', 'Delete', 'btn ghost'); del.type = 'button'; del.setAttribute('aria-label', 'Delete ' + it.key);
+      del.addEventListener('click', async function () { del.disabled = true; say('store-err', ''); try { await api('DELETE', 'data/' + encodeURIComponent(it.key)); await refreshStore(); } catch (e) { del.disabled = false; say('store-err', e.message); } });
       td.appendChild(del); tr.appendChild(td); body.appendChild(tr);
     });
-    $('store-empty').hidden = data.items.length > 0;
+    $('store-empty').hidden = items.length > 0;
   }
-  $('store-form').addEventListener('submit', async function (ev) {
-    ev.preventDefault(); say('store-err', '');
-    try { await api('PUT', '/api/store/' + sid + '/' + encodeURIComponent($('key').value.trim()), { value: $('value').value }); $('value').value = ''; await refreshStore(); }
-    catch (e) { if (e.status === 404) { try { await startSession(); } catch (x) {} } say('store-err', e.message); }
+  function onSubmit(form, error, work) {
+    $(form).addEventListener('submit', async function (ev) {
+      ev.preventDefault(); say(error, '');
+      var button = $(form).querySelector('[type=submit]'); button.disabled = true;
+      try { await work(); } catch (e) { say(error, e.message); }
+      button.disabled = false;
+    });
+  }
+  onSubmit('store-form', 'store-err', async function () {
+    await api('PUT', 'data/' + encodeURIComponent($('key').value.trim()), { value: $('value').value }); $('value').value = ''; await refreshStore();
   });
 
   // ---- board ----
   async function refreshBoard() {
+    if (!started) return;
     try {
-      var data = await api('GET', '/api/board'); var list = $('board-list'); list.replaceChildren();
-      if (!data.messages.length) list.appendChild(el('p', 'No messages yet. Be the first.', 'note'));
-      data.messages.forEach(function (m) { var d = el('div', null, 'msg'); d.appendChild(el('b', m.name)); d.appendChild(document.createTextNode(': ' + m.text)); list.appendChild(d); });
+      var messages = await api('GET', 'board'), list = $('board-list'); list.replaceChildren(); say('board-err', '');
+      if (!messages.length) list.appendChild(el('p', 'No messages yet. Be the first.', 'note'));
+      messages.forEach(function (m) { var d = el('div', null, 'msg'); d.appendChild(el('b', m.name)); d.appendChild(document.createTextNode(': ' + m.text)); list.appendChild(d); });
     } catch (e) { say('board-err', e.message); }
   }
-  $('board-form').addEventListener('submit', async function (ev) {
-    ev.preventDefault(); say('board-err', '');
-    try { await api('POST', '/api/board', { name: $('board-name').value, text: $('board-text').value }); $('board-text').value = ''; await refreshBoard(); }
-    catch (e) { say('board-err', e.message); }
+  onSubmit('board-form', 'board-err', async function () {
+    await api('POST', 'board', { name: $('board-name').value, text: $('board-text').value }); $('board-text').value = ''; await refreshBoard();
   });
   $('board-refresh').addEventListener('click', refreshBoard);
 
   // ---- demos ----
-  var demos = [], current = null;
+  var demos = {
+    api: ['HoloNET API', 'await HoloNETAPI.SaveDataAsync("greeting", "Hello, Holochain!");\nstring greeting = (await HoloNETAPI.LoadDataAsync("greeting")).Result;\nawait HoloNETAPI.SaveSharedDataAsync("leaderboard", "ada", "9001");'],
+    client: ['HoloNET Client', 'var admin = new HoloNETClientAdmin(dna);\nawait admin.ConnectAsync(adminUri);\nvar installed = await admin.InstallEnableSignAttachAndConnectToHappAsync(appId, happPath, "oasis");\nvar created = await installed.HoloNETClientAppAgent.CallZomeFunctionAsync("oasis", "create_entry_avatar", new Dictionary<string, object> { ["username"] = "ada" });'],
+    orm: ['HoloNET ORM', 'var ada = new Avatar(client) { Username = "ada", FirstName = "Ada" };\nawait ada.SaveAsync();      // creates it\nada.FirstName = "Grace";   // change tracking\nawait ada.SaveAsync();      // updates it\nawait ada.DeleteAsync();']
+  }, current = 'api';
   function chooseDemo(name) {
     current = name;
     document.querySelectorAll('#demo-chips .chip').forEach(function (c) { c.setAttribute('aria-pressed', String(c.dataset.name === name)); });
-    var d = demos.find(function (x) { return x.name === name; }); $('demo-code').textContent = d ? d.code : '';
-    $('demo-out').textContent = 'The result appears here.'; say('demo-err', '');
+    $('demo-code').textContent = demos[name][1]; $('demo-out').textContent = 'The result appears here.'; say('demo-err', '');
   }
-  async function loadDemos() {
-    try {
-      demos = await api('GET', '/api/demos'); var chips = $('demo-chips'); chips.replaceChildren();
-      var labels = { api: 'HoloNET API', client: 'HoloNET Client', orm: 'HoloNET ORM', hypernet: 'HoloNET HyperNET' };
-      demos.forEach(function (d) { var c = el('button', labels[d.name] || d.name, 'chip'); c.type = 'button'; c.dataset.name = d.name; c.setAttribute('aria-pressed', 'false'); c.addEventListener('click', function () { chooseDemo(d.name); }); chips.appendChild(c); });
-      if (demos.length) chooseDemo(demos[0].name);
-    } catch (e) { say('demo-err', e.message); }
-  }
+  Object.keys(demos).forEach(function (name) {
+    var c = el('button', demos[name][0], 'chip'); c.type = 'button'; c.dataset.name = name;
+    c.addEventListener('click', function () { chooseDemo(name); }); $('demo-chips').appendChild(c);
+  });
+  chooseDemo(current);
   $('demo-run').addEventListener('click', async function () {
-    if (!current) return; var btn = $('demo-run'); btn.disabled = true; say('demo-err', ''); $('demo-out').textContent = 'Running... (the first run can take a few seconds)';
-    try { var r = await api('POST', '/api/demos/' + current + '/run'); $('demo-out').textContent = r.output || '(no output)'; }
+    var btn = $('demo-run'), name = current; btn.disabled = true; say('demo-err', ''); $('demo-out').textContent = 'Running on the conductor...';
+    try { var r = await api('POST', 'demos/' + name); if (current === name) $('demo-out').textContent = r.output; }
     catch (e) { say('demo-err', e.message); $('demo-out').textContent = ''; }
     btn.disabled = false;
   });
 
+  // ---- HyperNET ----
+  var colours = ['#3b82f6', '#f0a500', '#34d399', '#f87171', '#8b5cf6', '#22d3ee'], NS = 'http://www.w3.org/2000/svg', dots = {}, names = [];
+  function draw(name, x, y) {
+    var g = dots[name];
+    if (!g) {
+      g = dots[name] = document.createElementNS(NS, 'g');
+      var c = document.createElementNS(NS, 'circle'), t = document.createElementNS(NS, 'text');
+      c.setAttribute('r', 2.2); c.setAttribute('fill', colours[names.indexOf(name) % colours.length]); t.setAttribute('x', 3.4); t.setAttribute('y', 1.4); t.textContent = name;
+      g.appendChild(c); g.appendChild(t); $('zone').appendChild(g);
+    }
+    g.setAttribute('transform', 'translate(' + x + ' ' + y + ')');
+  }
+  function describe(e) {
+    if (e.type === 'agent') return e.player + ' is Holochain agent ' + e.text;
+    if (e.type === 'join') return e.player + ' joined the zone';
+    if (e.type === 'leave') return e.player + ' left the zone';
+    if (e.type === 'saw-join') return e.player + ' sees that ' + e.to + ' is here';
+    if (e.type === 'saw-leave') return e.player + ' sees that ' + e.to + ' has gone';
+    if (e.type === 'message') return e.player + ' to ' + e.to + ': "' + e.text + '" (' + e.ms + ' ms)';
+    if (e.type === 'ping') return e.player + ' pings ' + e.to + ': ' + (e.ms == null ? 'no answer' : e.ms + ' ms round trip');
+    if (e.type === 'error') return e.player + ' reports: ' + e.text;
+    return null;
+  }
+  function figures(run) {
+    var body = $('hn-figures'); body.replaceChildren();
+    [['Message, one way', run.oneWay], ['Ping, round trip', run.roundTrip]].forEach(function (row) {
+      var tr = el('tr'); tr.appendChild(el('td', row[0]));
+      ['medianMs', 'p95Ms', 'maxMs'].forEach(function (k) { tr.appendChild(el('td', row[1][k] == null ? '-' : row[1][k] + ' ms')); });
+      tr.appendChild(el('td', String(row[1].samples))); body.appendChild(tr);
+    });
+    say('hn-messages', run.messages.received + ' of ' + run.messages.expected + ' messages delivered.');
+  }
+  $('hn-run').addEventListener('click', async function () {
+    var btn = $('hn-run'), log = $('hn-log'); btn.disabled = true; say('hn-err', ''); log.textContent = ''; $('zone').replaceChildren(); $('hn-figures').replaceChildren(); say('hn-messages', ''); dots = {};
+    say('hn-state', 'Creating a Holochain agent for each player...');
+    try {
+      var id = (await api('POST', 'hypernet', { players: Number($('hn-players').value) })).id, after = 0, run;
+      do {
+        await wait(400);
+        run = await api('GET', 'hypernet/' + id + '?after=' + after);
+        names = run.players; after += run.events.length;
+        run.events.forEach(function (e) {
+          if (e.type === 'move') { draw(e.player, e.x, e.y); return; }
+          if (e.type === 'saw-leave' && e.player === names[0] && dots[e.to]) { dots[e.to].remove(); delete dots[e.to]; }
+          var line = describe(e); if (line) log.textContent += (e.t / 1000).toFixed(2).padStart(6) + ' s  ' + line + '\n';
+        });
+        if (run.events.length) log.scrollTop = log.scrollHeight;
+        figures(run);
+        say('hn-state', { starting: 'Creating a Holochain agent for each player...', running: 'Live: ' + names.join(', ') + '.', finished: 'Finished. Everyone has left and their agents have been removed.', failed: 'The run failed.' }[run.state]);
+      } while (run.state === 'starting' || run.state === 'running');
+      if (run.state === 'failed') say('hn-err', run.error);
+    } catch (e) { say('hn-err', e.message); say('hn-state', 'Stopped.'); }
+    btn.disabled = false;
+  });
+
   // ---- tabs and settings ----
-  var tabs = ['store', 'board', 'demos'];
+  var tabs = ['store', 'board', 'demos', 'hypernet'];
   tabs.forEach(function (t) {
     $('tab-' + t).addEventListener('click', function () {
       tabs.forEach(function (o) { $('tab-' + o).setAttribute('aria-selected', String(o === t)); $('panel-' + o).hidden = o !== t; });
       if (t === 'board') refreshBoard();
     });
   });
+  $('api-base').value = LOCAL.test(base) ? base : '';
   $('api-save').addEventListener('click', function () {
     var v = $('api-base').value.trim().replace(/\/+$/, '');
-    if (!/^https?:\/\//.test(v)) { say('store-err', 'Enter a URL that starts with http:// or https://'); return; }
-    try { localStorage.setItem('holonet-sandbox-api', v); } catch (e) {}
-    base = v; connect(); loadDemos();
+    if (v && !LOCAL.test(v)) { say('start-err', 'Enter an address on this computer, such as http://localhost:5000, or leave it empty for the hosted sandbox.'); return; }
+    try { if (v) localStorage.setItem('holonet-sandbox-api', v); else localStorage.removeItem('holonet-sandbox-api'); sessionStorage.removeItem('holonet-sandbox-token'); } catch (e) {}
+    location.reload();
   });
 
-  connect(); loadDemos();
+  (async function () {
+    try { token = sessionStorage.getItem('holonet-sandbox-token'); } catch (e) {}
+    if (await check() && token) start();      // a reload carries on as the same visitor
+  })();
 })();
 </script>
 </body>

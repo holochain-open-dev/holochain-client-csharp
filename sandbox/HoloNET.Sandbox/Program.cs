@@ -94,6 +94,7 @@ try
 {
     HoloNETAPI.UseConductor(conductor.AdminUri, logToConsole: false);
     if (conductor.IsOwned) await sandbox.PingAsync();      // not ready until a real call has gone through the conductor
+    if (args.Contains("--check")) { Console.WriteLine("The sandbox's conductor started and answered."); return; }   // used when building an image
     _ = Task.Run(async () =>
     {
         int failures = 0;

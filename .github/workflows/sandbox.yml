@@ -33,6 +33,7 @@ jobs:
           for i in $(seq 1 120); do curl -sf http://127.0.0.1:5000/api/sandbox/holonet/status && break; sleep 0.5; done
           echo; echo "ready after $(( ($(date +%s%N) - began) / 1000000 )) ms"
           dotnet run --no-build -c Release --project sandbox/HoloNET.Sandbox.TestHarness -- http://127.0.0.1:5000 2
+          (cd sandbox/browser-check && npm install --no-audit --no-fund && npx playwright install --with-deps chromium && sleep 61 && node check.mjs http://127.0.0.1:5000)
           ps -eo rss,args | grep -E 'holochain|HoloNET.Sandbox.dll' | grep -v grep
           echo "Sockets the conductor holds that are not on this computer (there should be none open to the internet):"
           sudo ss -tunap | grep holochain || true
@@ -42,5 +43,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: sandbox-coverage
-          path: results
+          name: sandbox-results
+          path: |
+            results
+            sandbox/browser-check/screenshots
