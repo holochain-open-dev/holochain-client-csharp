@@ -14,6 +14,7 @@ starts, or one it shares. The page is one static file, `HoloNET.Sandbox/wwwroot/
 | **Shared board** | `HoloNETAPI.SaveSharedDataAsync`: one namespace every visitor reads and writes. |
 | **Run a demo** | One click runs the API, Client or ORM demo and shows its output. |
 | **HyperNET live** | 2 to 6 players, each its own Holochain agent, join a zone, move, message and leave. The page draws what really happened and the times measured in that run. All the players are on the sandbox's server, so the times don't include the internet between real players. |
+| **Save with HoloNET, read with WEB4** | With WEB4 only: the service saves a record with HoloNET, then WEB4 reads the same record with its own Holochain provider. The page shows both. |
 | **Compare** | Times the same save, load and delete (100 characters, 5 to 30 runs after one uncounted warm-up round) in each mode, and shows the median, 95th percentile and errors beside each host's size, region and conductor version. The hosts differ, so it compares two setups, not only WEB4's overhead. |
 
 ## The two modes
@@ -87,7 +88,7 @@ docker run -p 5000:5000 holonet-sandbox
 ```bash
 dotnet test sandbox/HoloNET.Sandbox.UnitTests                # rules and arithmetic, no conductor
 dotnet test sandbox/HoloNET.Sandbox.IntegrationTests         # every feature against a real conductor
-dotnet run --project sandbox/HoloNET.Sandbox.TestHarness -- http://localhost:5000 2     # two visitors against a running service; a third number repeats HyperNET runs that many times
+dotnet run --project sandbox/HoloNET.Sandbox.TestHarness -- http://localhost:5000 2     # two visitors against a running service; a third number repeats HyperNET runs that many times, a fourth sets the players in each (2 to 6)
 cd sandbox/browser-check && npm install && npx playwright install chromium && node check.mjs http://localhost:5000
 ```
 
