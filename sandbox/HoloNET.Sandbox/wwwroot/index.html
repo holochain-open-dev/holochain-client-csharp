@@ -37,7 +37,7 @@ code{overflow-wrap:anywhere}
 .tab{padding:10px 18px;border:1px solid var(--border);border-bottom:0;border-radius:8px 8px 0 0;background:transparent;color:#a8bfd8;cursor:pointer;font-size:13px;letter-spacing:.08em;text-transform:uppercase}
 .tab[aria-selected=true]{background:var(--bg-card);color:var(--heading);border-color:var(--cyan)}
 .panel{border:1px solid var(--border);border-radius:0 8px 8px 8px;background:var(--bg-card);padding:22px}
-.panel[hidden]{display:none}
+.panel[hidden],.row[hidden]{display:none}
 .row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
 input,textarea{background:var(--bg-card2);border:1px solid var(--border);border-radius:6px;color:var(--heading);padding:10px 12px;font-size:14px;min-width:0}
 input:focus,textarea:focus,button:focus-visible{outline:2px solid var(--cyan);outline-offset:1px}
@@ -53,6 +53,7 @@ pre{background:var(--bg-card2);border:1px solid var(--border);border-radius:6px;
 .err{color:var(--red);font-size:15px;margin-top:8px;min-height:1.2em}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
 .card{border:1px solid var(--border);border-radius:8px;padding:16px;background:var(--bg-card)}
+.panel h3{font-size:15px;color:var(--heading);margin:22px 0 8px}
 .card h3{font-family:'Orbitron',sans-serif;font-size:13px;color:var(--heading);letter-spacing:.1em;margin-bottom:6px}
 .demo-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
 .chip{padding:7px 14px;border:1px solid var(--border);border-radius:999px;background:transparent;color:#a8bfd8;cursor:pointer;font-size:13px}
@@ -114,6 +115,14 @@ select{background:var(--bg-card2);border:1px solid var(--border);border-radius:6
     <pre>await HoloNETAPI.SaveDataAsync("greeting", "Hello, Holochain!");
 string greeting = (await HoloNETAPI.LoadDataAsync("greeting")).Result;
 await HoloNETAPI.DeleteDataAsync("greeting");</pre>
+    <h3>Save with HoloNET, read with WEB4</h3>
+    <p class="note" id="record-about"></p>
+    <form class="row" id="record-form">
+      <input class="val" id="record-text" placeholder="text of the record" aria-label="Text of the record" maxlength="280" required>
+      <button class="btn needs-start" type="submit" disabled>Save and read back</button>
+    </form>
+    <div class="err" id="record-err" role="alert"></div>
+    <pre id="record-out" aria-live="polite" hidden></pre>
   </section>
 
   <section class="panel" id="panel-board" role="tabpanel" aria-labelledby="tab-board" hidden>
@@ -318,7 +327,10 @@ double? roundTrip = await session.PingAsync(bob);</pre>
     mode = modes[id];
     document.querySelectorAll('#modes .chip').forEach(function (c) { c.setAttribute('aria-pressed', String(c.dataset.mode === id)); });
     say('mode-about', mode.about);
-    ['start-err', 'store-err', 'board-err', 'demo-err'].forEach(function (e) { say(e, ''); });
+    $('record-form').hidden = id !== 'web4'; $('record-out').hidden = true;
+    say('record-about', id === 'web4' ? 'HoloNET saves a record on Holochain. Then the WEB4 API reads the same record itself, with its own HoloOASIS provider.'
+      : 'This only works in the "With WEB4" mode: in this one there is no WEB4 to read the record.');
+    ['start-err', 'store-err', 'record-err', 'board-err', 'demo-err'].forEach(function (e) { say(e, ''); });
     $('store-rows').replaceChildren(); $('store-empty').hidden = false; $('board-list').replaceChildren();
     show(null, 'Checking the sandbox...'); enable();
     if (mode.started) { await check(); refreshStore().catch(function (e) { say('store-err', e.message); }); refreshBoard(); return; }
@@ -350,6 +362,16 @@ double? roundTrip = await session.PingAsync(bob);</pre>
       button.disabled = false;
     });
   }
+  onSubmit('record-form', 'record-err', async function () {
+    $('record-out').hidden = true;
+    var m = mode, r = await api('POST', 'records', { text: $('record-text').value });
+    if (m !== mode) return;
+    var saved = r.savedWithHoloNET, read = r.readWithWEB4;
+    $('record-out').textContent = ['Saved with HoloNET: "' + saved.text + '"', '  id ' + saved.id, '  ActionHash ' + saved.actionHash,
+      'Read with WEB4 (' + read.provider + '): "' + read.text + '"', '  id ' + read.id + ', ' + read.ms + ' ms',
+      r.same ? 'It is the same record.' : 'They are NOT the same.'].join(String.fromCharCode(10));
+    $('record-out').hidden = false;
+  });
   onSubmit('store-form', 'store-err', async function () {
     await api('PUT', 'data/' + encodeURIComponent($('key').value.trim()), { value: $('value').value }); $('value').value = ''; await refreshStore();
   });

@@ -47,6 +47,12 @@ async function visit(size) {
       await page.click('#store-rows button');
       await page.waitForFunction(() => !document.querySelector('#store-rows tr'));
     });
+    await step(live ? 'saves a record with HoloNET and reads it with WEB4' : 'says that only WEB4 mode reads a record back', async () => {
+      if (!live) { if (await page.isVisible('#record-form')) throw new Error('the form is shown without WEB4'); return text('#record-about', /no WEB4 to read/); }
+      await page.fill('#record-text', `record from ${size.name}`);
+      await page.click('#record-form [type=submit]');
+      await text('#record-out', /It is the same record/, 120_000);
+    });
     await step('posts to the shared board', async () => {
       const post = `check ${size.name} ${Date.now()}`;
       await page.click('#tab-board');
@@ -95,7 +101,7 @@ async function visit(size) {
   } catch (e) {
     failures++;
     console.error(`FAIL ${size.name}: ${e.message}`);
-    for (const id of ['status-text', 'start-err', 'store-err', 'board-err', 'demo-err', 'hn-err']) {
+    for (const id of ['status-text', 'start-err', 'store-err', 'record-err', 'board-err', 'demo-err', 'hn-err']) {
       const shown = await page.textContent(`#${id}`).catch(() => ''); if (shown) console.error(`  ${id}: ${shown}`);
     }
   }
