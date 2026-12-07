@@ -32,6 +32,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: NextGenSoftwareUK/NextGenSoftware-Libraries
+          ref: fix/connect-to-new-address     # remove this line when that fix is on main
           path: NextGenSoftware-Libraries
       - uses: actions/setup-dotnet@v4
         with:

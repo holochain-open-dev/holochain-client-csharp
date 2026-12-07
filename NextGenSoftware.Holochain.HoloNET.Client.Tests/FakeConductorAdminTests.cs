@@ -39,6 +39,25 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
         }
 
         [Fact]
+        public async Task ConnectingAgainToAnotherConductor_UsesTheNewAddress()
+        {
+            var (first, admin) = await ConnectAdmin();
+            using (first)
+            using (var second = new FakeConductor())
+            {
+                await admin.DisconnectAsync();
+                var connected = await admin.ConnectAsync(second.Uri);
+                Assert.True(connected.IsConnected, connected.Message);
+                second.Respond = (type, value) => FakeConductor.Ok("agent_pub_key_generated", Agent());
+                var key = await admin.GenerateAgentPubKeyAsync();
+                Assert.False(key.IsError, key.Message);
+                Assert.Single(second.Requests);
+                Assert.Empty(first.Requests);
+                await admin.DisconnectAsync();
+            }
+        }
+
+        [Fact]
         public async Task GenerateAgentPubKey_DecodesTheKey_AndReportsConductorErrors()
         {
             var (fake, admin) = await ConnectAdmin();
