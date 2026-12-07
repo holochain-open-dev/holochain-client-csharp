@@ -14,11 +14,18 @@ permissions:
 env:
   TESTS: NextGenSoftware.Holochain.HoloNET.Client.Tests
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   suite:
-    runs-on: ubuntu-latest
+    runs-on: windows-latest     # some of these tests are about starting the conductor on Windows
     timeout-minutes: 30
     steps: &setup
+      - name: Allow long paths (Windows)
+        if: runner.os == 'Windows'
+        run: git config --system core.longpaths true
       - uses: actions/checkout@v4
         with:
           path: holochain-client-csharp

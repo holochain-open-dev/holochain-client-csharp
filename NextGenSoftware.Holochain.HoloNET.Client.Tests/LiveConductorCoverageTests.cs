@@ -138,16 +138,20 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
             Assert.False((await admin.ConnectAsync(AdminUri)).IsError);
             try
             {
-                // Two kinds of request mixed on 16 threads: each needs an answer of its own kind, and no two calls may get the same new key.
-                string[][] keys = await Step("parallel admin calls", Task.WhenAll(Enumerable.Range(0, 16).Select(thread => Task.Run(() => Task.WhenAll(Enumerable.Range(0, 8).Select(async i =>
+                // Four kinds of request mixed on 16 threads: a lost or swapped answer is an error or never completes.
+                // (Not GenerateAgentPubKey: 128 of those at once broke the 0.7.1 conductor's in-process keystore for every test after this one.)
+                await Step("parallel admin calls", Task.WhenAll(Enumerable.Range(0, 16).Select(thread => Task.Run(() => Task.WhenAll(Enumerable.Range(0, 25).Select(async i =>
                 {
                     var dnas = admin.ListDnasAsync();
-                    var key = await admin.GenerateAgentPubKeyAsync();
-                    Assert.False(key.IsError, "generate_agent_pub_key: " + key.Message);
+                    var apps = admin.ListAppsAsync(AppStatusFilter.Enabled);
+                    var cells = admin.ListCellIdsAsync();
+                    var interfaces = admin.ListInterfacesAsync();
                     Assert.False((await dnas).IsError, "list_dnas: " + (await dnas).Message);
-                    return key.AgentPubKey;
+                    Assert.False((await apps).IsError, "list_apps: " + (await apps).Message);
+                    Assert.False((await cells).IsError, "list_cell_ids: " + (await cells).Message);
+                    Assert.False((await interfaces).IsError, "list_app_interfaces: " + (await interfaces).Message);
+                    return true;
                 }))))), 180);
-                Assert.Equal(16 * 8, keys.SelectMany(k => k).Where(k => !string.IsNullOrEmpty(k)).Distinct().Count());
             }
             finally
             {
