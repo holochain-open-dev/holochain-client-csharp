@@ -264,10 +264,20 @@ double? roundTrip = await session.PingAsync(bob);</pre>
     if (shown && m === mode) check();
     return answer;
   }
+  // The status. A hosted server may be asleep itself and take a while to answer its first request, so keep asking for two minutes.
+  async function reach(m) {
+    for (var began = Date.now(); ; await wait(3000)) {
+      try { return await request(m, 'GET', 'holonet/status'); }
+      catch (e) {
+        if (!m.base || LOCAL.test(m.base) || (e.status && [502, 503, 504].indexOf(e.status) < 0) || Date.now() - began > 120000) throw e;
+        if (m === mode) show(null, 'Waiting for the server to wake up: ' + Math.round((Date.now() - began) / 1000) + ' s so far');
+      }
+    }
+  }
   async function check() {
     var m = mode;
     try {
-      var st = await request(m, 'GET', 'holonet/status');
+      var st = await reach(m);
       if (m !== mode) return null;
       if (st.ready) show(true, m.started ? 'Connected to a Holochain conductor' : 'A Holochain conductor is running');
       else if (st.message) show(false, 'The conductor is not answering: ' + st.message);
@@ -284,6 +294,7 @@ double? roundTrip = await session.PingAsync(bob);</pre>
   function startMode(m) {
     return m.starting || (m.starting = (async function () {
       try {
+        await reach(m);
         if (!m.token) await newVisitor(m);
         try { await whileStarting(m, request(m, 'GET', 'holonet/data')); }
         catch (e) { if (e.status !== 401) throw e; await newVisitor(m); await whileStarting(m, request(m, 'GET', 'holonet/data')); }
