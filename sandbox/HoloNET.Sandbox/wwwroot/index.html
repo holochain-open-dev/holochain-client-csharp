@@ -46,7 +46,8 @@ button.btn{background:var(--cyan);color:#fff;border:0;border-radius:6px;padding:
 button.btn:hover{filter:brightness(1.12)}button.btn[disabled]{opacity:.5;cursor:not-allowed}
 button.btn.violet{background:var(--violet)}button.btn.ghost{background:transparent;border:1px solid var(--border);color:#a8bfd8}
 table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--border);vertical-align:top;word-break:break-word}
-th{color:var(--text-dim);font-weight:400;font-size:12px;letter-spacing:.1em;text-transform:uppercase}
+th{color:var(--text-dim);font-weight:400;font-size:12px;letter-spacing:.1em;text-transform:uppercase;word-break:normal}
+@media(max-width:600px){th,td{padding:8px 5px}th{font-size:11px;letter-spacing:0}}
 pre{background:var(--bg-card2);border:1px solid var(--border);border-radius:6px;padding:14px;overflow:auto;font-size:13px;color:#cfe3ff;white-space:pre-wrap;word-break:break-word}
 .msg{padding:10px 0;border-bottom:1px solid var(--border)}.msg b{color:var(--heading)}.msg small{color:var(--text-dim)}
 .note{color:var(--text-dim);font-size:15px;margin-top:10px}
@@ -487,13 +488,14 @@ double? roundTrip = await session.PingAsync(bob);</pre>
     progress('save, load and delete, 20 times each');
     var result = await apiIn(m, 'POST', 'compare', { runs: 20 });
     var rows = result.operations.map(function (o) { return { name: 'HoloNET ' + o.name + ', beside the conductor', ms: o.ms, errors: o.errors }; });
-    progress('the same calls from this browser');
-    var times = [], errors = 0;
+    progress('saving from this browser');
+    var times = [], errors = 0, key = 'data/sandbox-comparison', value = { value: 'x'.repeat(100) };
     for (var i = 0; i <= 20; i++) {
       var began = performance.now();
-      try { await apiIn(m, 'GET', 'data'); if (i) times.push(performance.now() - began); } catch (e) { if (i) errors++; }
+      try { await apiIn(m, 'PUT', key, value); if (i) times.push(performance.now() - began); } catch (e) { if (i) errors++; }
     }
-    rows.push({ name: 'Read your data, from this browser and back', ms: summary(times), errors: errors });
+    try { await apiIn(m, 'DELETE', key); } catch (e) { }      // the sandbox deletes it with the visitor's other keys anyway
+    rows.push({ name: 'Save, from this browser and back', ms: summary(times), errors: errors });
     progress('a HyperNET run with 4 players');
     var id = (await apiIn(m, 'POST', 'hypernet', { players: 4 })).id, run;
     do { await wait(1000); run = await apiIn(m, 'GET', 'hypernet/' + id + '?after=1000000'); } while (run.state === 'starting' || run.state === 'running');
