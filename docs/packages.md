@@ -159,7 +159,8 @@ so a package cannot be forgotten.
 | `check` | The manifest and the repository agree: every project that makes a package is listed, every variant exists, every version matches, and this page is current. |
 | `pack <folder>` | Builds and packs every package. |
 | `verify-packed <folder>` | Every expected package exists and each depends only on its own variant. |
-| `smoke <folder>` | Installs every package into a fresh app, builds it, runs it, and checks the conductors it bundles. |
+| `smoke <folder>` | Installs every package into a fresh app, builds it and runs it. |
+| `compat <folder>` | Every target framework of each library still has everything the last published version had. |
 | `verify-nuget` | After publishing: every package is on nuget.org at this version. |
 | `set-version X.Y.Z` | Moves the whole family to a new version. |
 | `docs` | Regenerates this page. |

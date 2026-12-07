@@ -5,7 +5,8 @@
   python scripts/holonet_packages.py check [--partial]       fast, no build: manifest vs the repo's projects (run by CI on every push; --partial skips projects in private submodules that are not checked out)
   python scripts/holonet_packages.py pack <out> [--only ID]  build + pack every package (all variants) at the family version
   python scripts/holonet_packages.py verify-packed <out>     exactly the expected .nupkg files, right version, variants consistent
-  python scripts/holonet_packages.py smoke <out>             install each package into a fresh app (local feed + nuget.org) and build it
+  python scripts/holonet_packages.py compat <folder>...      every target framework of each library still has everything the last published version had
+  python scripts/holonet_packages.py smoke <out> [folder]... install each package into a fresh app (these folders + nuget.org), build it and run it
   python scripts/holonet_packages.py verify-nuget            every package is on nuget.org at the family version
   python scripts/holonet_packages.py set-version X.Y.Z       one new version for the whole family (manifest, csproj files, release notes)
 
@@ -250,7 +251,8 @@ def packages_markdown(m):
         '| `check` | The manifest and the repository agree: every project that makes a package is listed, every variant exists, every version matches, and this page is current. |',
         '| `pack <folder>` | Builds and packs every package. |',
         '| `verify-packed <folder>` | Every expected package exists and each depends only on its own variant. |',
-        '| `smoke <folder>` | Installs every package into a fresh app, builds it, runs it, and checks the conductors it bundles. |',
+        '| `smoke <folder>` | Installs every package into a fresh app, builds it and runs it. |',
+        '| `compat <folder>` | Every target framework of each library still has everything the last published version had. |',
         '| `verify-nuget` | After publishing: every package is on nuget.org at this version. |',
         '| `set-version X.Y.Z` | Moves the whole family to a new version. |',
         '| `docs` | Regenerates this page. |',
@@ -344,7 +346,8 @@ def verify_packed(out):
 
 
 # ---- smoke: install each package into a fresh app and build it -------------------------------------------------------
-def smoke(out):
+def smoke(out, *more):
+    """more: folders with packages that are not on nuget.org yet, such as new NextGenSoftware libraries."""
     m = manifest()
     version = m['version']
     out = os.path.abspath(out)
@@ -352,6 +355,7 @@ def smoke(out):
     # A private packages folder: the global cache would serve stale copies of packages with the same version from an earlier run.
     os.environ['NUGET_PACKAGES'] = os.path.join(work, '.packages')
     cfg = (f'<configuration><packageSources><clear/><add key="local" value="{out}"/>'
+           + ''.join(f'<add key="local{i}" value="{os.path.abspath(x)}"/>' for i, x in enumerate(more)) +
            '<add key="nuget" value="https://api.nuget.org/v3/index.json"/></packageSources></configuration>')
     failures = []
     try:
@@ -368,16 +372,49 @@ def smoke(out):
                 f'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>{tfm}</TargetFramework>'
                 f'<NoWarn>$(NoWarn);NU1902;NU1903;NU1904</NoWarn></PropertyGroup>'
                 f'<ItemGroup><PackageReference Include="{pid}" Version="{version}" /></ItemGroup></Project>')
-            io.open(os.path.join(d, 'Program.cs'), 'w').write('System.Console.WriteLine("ok");\n')
+            io.open(os.path.join(d, 'Program.cs'), 'w').write(
+                # Loading every public type needs every dependency of the package to be there.
+                f'System.Console.WriteLine(System.Reflection.Assembly.Load("{lib["id"]}").GetExportedTypes().Length + " types");\n')
             r = subprocess.run(['dotnet', 'build', d, '-nologo', '-v', 'q'], capture_output=True, text=True)
+            if r.returncode == 0:
+                r = subprocess.run(['dotnet', 'run', '--no-build', '--project', d], capture_output=True, text=True)
             print(('ok    ' if r.returncode == 0 else 'FAIL  ') + pid, flush=True)
             if r.returncode != 0:
-                failures.append((pid, '\n'.join(l for l in (r.stdout + r.stderr).splitlines() if 'error' in l.lower())[:600]))
+                failures.append((pid, '\n'.join(l for l in (r.stdout + r.stderr).splitlines() if 'error' in l.lower() or 'exception' in l.lower())[:600]))
     finally:
         shutil.rmtree(work, ignore_errors=True)
     if failures:
         fail([f'{p}: {e}' for p, e in failures], 'smoke failed')
-    print(f'OK: every one of the {len([x for x in packages(m) if x[0].get("kind") != "templates"])} library packages installs and builds in a fresh app.')
+    print(f'OK: every one of the {len([x for x in packages(m) if x[0].get("kind") != "templates"])} library packages installs, builds and runs in a fresh app.')
+
+
+# ---- compat: nothing public or protected went missing since the last published version ---------------------------------
+def compat(*folders):
+    work = tempfile.mkdtemp(prefix='holonet-compat-')
+    failures, checked = [], 0
+    try:
+        run(['dotnet', 'tool', 'install', 'Microsoft.DotNet.ApiCompat.Tool', '--tool-path', work])
+        for path in sorted(p for folder in folders for p in glob.glob(os.path.join(folder, '*.nupkg'))):
+            pid, version = re.fullmatch(r'(.+?)\.(\d+\.\d+\.\d+)\.nupkg', os.path.basename(path)).groups()
+            if re.search(EMBEDDED_RE, pid) or pid.endswith('.Templates'):
+                continue   # the Embedded packages are the same library with a conductor added; templates have no library
+            feed = f'https://api.nuget.org/v3-flatcontainer/{pid.lower()}/'
+            key = lambda v: [int(n) for n in v.split('.')]
+            old = max((v for v in json.load(urllib.request.urlopen(feed + 'index.json'))['versions'] if re.fullmatch(r'\d+\.\d+\.\d+', v) and key(v) < key(version)), key=key)
+            baseline = os.path.join(work, f'{pid}.{old}.nupkg')
+            urllib.request.urlretrieve(f'{feed}{old}/{pid.lower()}.{old}.nupkg', baseline)
+            frameworks = [sorted({n.split('/')[1] for n in zipfile.ZipFile(p).namelist() if n.startswith('lib/') and n.endswith('.dll')}) for p in (baseline, path)]
+            r = subprocess.run([os.path.join(work, 'apicompat'), 'package', os.path.abspath(path), '--baseline-package', baseline], capture_output=True, text=True)
+            ok = r.returncode == 0 and frameworks[1] and set(frameworks[0]) <= set(frameworks[1])
+            print(('ok    ' if ok else 'FAIL  ') + f'{pid} {old} -> {version}: {", ".join(frameworks[1])}', flush=True)
+            checked += 1
+            if not ok:
+                failures.append(f'{pid} (was {frameworks[0]}): {(r.stdout + r.stderr)[:3000]}')
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    if failures or not checked:
+        fail(failures or ['no packages found'], 'compat failed')
+    print(f'OK: {checked} libraries keep everything their last published version had.')
 
 
 # ---- verify-nuget ----------------------------------------------------------------------------------------------------
@@ -447,7 +484,9 @@ def main():
     elif a[0] == 'verify-packed':
         verify_packed(a[1])
     elif a[0] == 'smoke':
-        smoke(a[1])
+        smoke(*a[1:])
+    elif a[0] == 'compat':
+        compat(*a[1:])
     elif a[0] == 'verify-nuget':
         verify_nuget(int(a[a.index('--wait') + 1]) if '--wait' in a else 0)
     elif a[0] == 'docs':
