@@ -4,6 +4,7 @@ import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 
 const address = process.argv[2] ?? 'http://127.0.0.1:5000';
+const WEB4 = 'https://dev.api.web4.oasisomniverse.one', live = !/^http:..(localhost|127)/.test(address);      // a local check never touches the WEB4 the live page uses
 const sizes = [{ name: 'desktop', width: 1280, height: 900 }, { name: 'phone', width: 375, height: 812 }];
 const expected = { 'HoloNET API': /greeting = \S[^]*shared score = \d/, 'HoloNET Client': /Created an avatar, ActionHash \S/, 'HoloNET ORM': /Updated and deleted\./ };
 await mkdir('screenshots', { recursive: true });
@@ -13,8 +14,9 @@ let failures = 0;
 async function visit(size) {
   const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, isMobile: size.name === 'phone' });
   const page = await context.newPage(), problems = [];
+  if (!live) await page.route(WEB4 + '/**', route => route.abort());
   page.on('pageerror', e => problems.push(`script error: ${e.message}`));
-  page.on('console', m => { if (m.type() === 'error') problems.push(`console: ${m.text()}`); });
+  page.on('console', m => { if (m.type() === 'error' && (live || !m.location().url.startsWith(WEB4))) problems.push(`console: ${m.text()}`); });
   const step = async (name, work) => {
     const began = Date.now();
     await work();
@@ -67,8 +69,21 @@ async function visit(size) {
       if (error) throw new Error(error);
       for (const part of ['joined the zone', 'sees that', 'round trip', 'left the zone']) if (!log.includes(part)) throw new Error(`the log has no "${part}"`);
       const rows = await page.locator('#hn-figures tr').allInnerTexts();
-      if (rows.length !== 2 || rows.some(r => !/\d ms/.test(r))) throw new Error(`no measured times: ${rows.join(' / ')}`);
+      if (rows.length !== 3 || rows.some(r => !/\d ms/.test(r))) throw new Error(`no measured times: ${rows.join(' / ')}`);
       console.log(rows.map(r => `  ${r.replace(/\s+/g, ' ')}`).join('\n'), '\n ', await page.textContent('#hn-messages'));
+    });
+    if (size.name === 'desktop') await step('compares the modes', async () => {
+      await new Promise(done => setTimeout(done, 61_000));                    // the demo limit again
+      await page.click('#tab-compare');
+      await page.click('#cmp-run');
+      await page.waitForFunction(() => !document.querySelector('#cmp-run').disabled, null, { timeout: 600_000 });
+      const measured = await page.locator('#cmp-out > div').evaluateAll(all => all.map(d => ({ mode: d.dataset.mode, text: d.innerText })));
+      for (const m of measured) console.log(m.text.replace(/^/gm, '  '));
+      const state = await page.textContent('#cmp-state'), wanted = live ? 'web4' : 'standalone';
+      const mine = measured.find(m => m.mode === wanted);
+      if (!mine || (mine.text.match(/ ms/g) ?? []).length < 14) throw new Error(`${wanted} was not measured: ${await page.textContent('#cmp-err')}`);
+      if (measured.length === 1 && !state.startsWith('Only one mode')) throw new Error(`one mode was measured but the page says: ${state}`);
+      await page.screenshot({ path: 'screenshots/desktop-compare.png', fullPage: true });
     });
     if (problems.length) throw new Error(problems.join('; '));
   } catch (e) {
