@@ -14,7 +14,7 @@ Variants: none = no conductor; both = .Embedded (Holochain 0.7.1 and 0.7.0); 0.7
 Those are for Windows. The libraries that list "platforms" in packages.json also have the same three for Linux and macOS, written "<version>@<platform>":
 .Embedded.LinuxX64 / .LinuxArm64 / .MacX64 / .MacArm64, then .Holochain071 / .Holochain070 (both versions = nothing after the platform).
 """
-import glob, io, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.request, xml.etree.ElementTree as ET, zipfile
+import glob, hashlib, io, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.request, xml.etree.ElementTree as ET, zipfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SUFFIX = {'none': '', 'both': '.Embedded', '0.7.1': '.Embedded.Holochain071', '0.7.0': '.Embedded.Holochain070'}
@@ -25,6 +25,9 @@ VERSION_SUFFIX = {'both': '', '0.7.1': '.Holochain071', '0.7.0': '.Holochain070'
 EMBEDDED_RE = r'\.Embedded(?:\.(?:LinuxX64|LinuxArm64|MacX64|MacArm64))?(?:\.Holochain07[01])?$'
 NUGET_LIMIT_MB = 250   # nuget.org rejects bigger packages
 CLIENT = 'NextGenSoftware.Holochain.HoloNET.Client'
+API = 'NextGenSoftware.Holochain.HoloNET.API'
+# SHA-256 of the OASIS hApp built for each Holochain version (release holochain-0.7.1-hypernet of NextGenSoftwareUK/OASIS-Holochain-hApp).
+OASIS_HAPP = {'0.7.1': 'ca33056f0cfa14d4a23f6f04a43fcc7d01c05c0b1d343099663894dd17ca22d2', '0.7.0': '48ca03262315dfdfaf3ab85cc541ce728c3b6c4be32b88c0565f428903cf68db'}
 FAMILY_PREFIX = 'NextGenSoftware.Holochain.HoloNET.'
 
 
@@ -250,7 +253,7 @@ def packages_markdown(m):
         '|---|---|',
         '| `check` | The manifest and the repository agree: every project that makes a package is listed, every variant exists, every version matches, and this page is current. |',
         '| `pack <folder>` | Builds and packs every package. |',
-        '| `verify-packed <folder>` | Every expected package exists and each depends only on its own variant. |',
+        '| `verify-packed <folder>` | Every expected package exists, depends only on its own variant, and holds the OASIS hApp built for its Holochain version. |',
         '| `smoke <folder>` | Installs every library into a fresh app, builds it and runs it. Installs the template pack, creates an app, builds it and uninstalls the pack. |',
         '| `compat <folder>` | Every target framework of each library still has everything the last published version had. |',
         '| `verify-nuget` | After publishing: every package is on nuget.org at this version. |',
@@ -329,6 +332,13 @@ def verify_packed(out):
         size_mb = os.path.getsize(path) / 1048576
         if size_mb > NUGET_LIMIT_MB:
             errors.append(f'{pid}: {size_mb:.0f} MB is over the {NUGET_LIMIT_MB} MB nuget.org limit')
+        # Packages for both versions, or with no conductor, hold the 0.7.1 build.
+        holochain = '0.7.0' if split_variant(variant)[0] == '0.7.0' else '0.7.1'
+        with zipfile.ZipFile(path) as z:
+            happs = {n: hashlib.sha256(z.read(n)).hexdigest() for n in z.namelist() if n.endswith('/oasis.happ')}
+        if lib['id'] == API and len(happs) != 3:
+            errors.append(f'{pid}: expected oasis.happ in content and for both target frameworks, found {sorted(happs)}')
+        errors += [f'{pid}: {n} is not the OASIS hApp built for Holochain {holochain}' for n, digest in happs.items() if digest != OASIS_HAPP[holochain]]
         deps = nuspec_deps(path)
         family = {d: v for d, v in deps.items() if d.startswith(FAMILY_PREFIX)}
         for d, v in family.items():
@@ -342,7 +352,7 @@ def verify_packed(out):
             errors.append(f'{pid}: has no HoloNET dependency')
     if errors:
         fail(errors, 'verify-packed failed')
-    print(f'OK: all {len(expected)} packages present at {version}, variants consistent.')
+    print(f'OK: all {len(expected)} packages present at {version}, variants consistent, each OASIS hApp built for its Holochain version.')
 
 
 # ---- smoke: install each package into a fresh app and build it -------------------------------------------------------
