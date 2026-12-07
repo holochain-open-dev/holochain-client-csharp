@@ -251,7 +251,7 @@ def packages_markdown(m):
         '| `check` | The manifest and the repository agree: every project that makes a package is listed, every variant exists, every version matches, and this page is current. |',
         '| `pack <folder>` | Builds and packs every package. |',
         '| `verify-packed <folder>` | Every expected package exists and each depends only on its own variant. |',
-        '| `smoke <folder>` | Installs every package into a fresh app, builds it and runs it. |',
+        '| `smoke <folder>` | Installs every library into a fresh app, builds it and runs it. Installs the template pack, creates an app, builds it and uninstalls the pack. |',
         '| `compat <folder>` | Every target framework of each library still has everything the last published version had. |',
         '| `verify-nuget` | After publishing: every package is on nuget.org at this version. |',
         '| `set-version X.Y.Z` | Moves the whole family to a new version. |',
@@ -346,6 +346,20 @@ def verify_packed(out):
 
 
 # ---- smoke: install each package into a fresh app and build it -------------------------------------------------------
+def smoke_templates(nupkg, pid, work, cfg):
+    """Install the template pack, create a console app from it, build it and uninstall the pack. templates/test_templates.py tests every template."""
+    d = os.path.join(work, 'smoke-templates')
+    os.makedirs(d)
+    io.open(os.path.join(d, 'nuget.config'), 'w').write(cfg)
+    env = dict(os.environ, DOTNET_CLI_HOME=os.path.join(work, 'home'))   # leaves the templates installed on this computer alone
+    for cmd in (['new', 'install', nupkg], ['new', 'holonet-console', '-n', 'App'], ['build', 'App', '-nologo', '-v', 'q'], ['new', 'uninstall', pid]):
+        r = subprocess.run(['dotnet'] + cmd, cwd=d, env=env, capture_output=True, text=True)
+        if r.returncode != 0:
+            return f'dotnet {" ".join(cmd)}: ' + (r.stdout + r.stderr)[-600:]
+    r = subprocess.run(['dotnet', 'new', 'holonet-console', '-n', 'Gone'], cwd=d, env=env, capture_output=True, text=True)
+    return 'still installed after uninstall' if r.returncode == 0 else None
+
+
 def smoke(out, *more):
     """more: folders with packages that are not on nuget.org yet, such as new NextGenSoftware libraries."""
     m = manifest()
@@ -361,7 +375,11 @@ def smoke(out, *more):
     try:
         for lib, variant, pid in packages(m):
             if lib.get('kind') == 'templates':
-                continue   # not a library: python templates/test_templates.py <packages dir> builds and runs what it generates
+                problem = smoke_templates(os.path.join(out, f'{pid}.{version}.nupkg'), pid, work, cfg)
+                print(('FAIL  ' if problem else 'ok    ') + pid, flush=True)
+                if problem:
+                    failures.append((pid, problem))
+                continue
             name = 'smoke-' + re.sub(r'[^A-Za-z0-9]', '-', pid[len(FAMILY_PREFIX):])
             d = os.path.join(work, name)
             os.makedirs(d)
@@ -385,7 +403,7 @@ def smoke(out, *more):
         shutil.rmtree(work, ignore_errors=True)
     if failures:
         fail([f'{p}: {e}' for p, e in failures], 'smoke failed')
-    print(f'OK: every one of the {len([x for x in packages(m) if x[0].get("kind") != "templates"])} library packages installs, builds and runs in a fresh app.')
+    print(f'OK: all {len(packages(m))} packages pass: each library installs, builds and runs in a fresh app, and the template pack installs, makes an app that builds, and uninstalls.')
 
 
 # ---- compat: nothing public or protected went missing since the last published version ---------------------------------
