@@ -22,7 +22,7 @@ fi
 
 rm -rf "$SB"; mkdir -p "$SB"
 cd "$SB"
-# An in-memory network: everything stays on this machine (agents on this conductor still reach each other).
+# For development only: the configuration hc writes here still names Holochain's public test bootstrap and relay servers, so don't put private data in it.
 echo "examples" | "$HC" sandbox --piped -H "$(W "$HOLOCHAIN")" create --in-process-lair --root "$(W "$SB")" network mem >/dev/null
 echo "Holochain $V conductor starting; admin interface ws://localhost:$PORT (Ctrl+C to stop)."
 echo "In another terminal:  dotnet run --project examples/01-Client"
