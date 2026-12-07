@@ -137,7 +137,7 @@ jobs:
           dotnet run --no-build -c Release --project sandbox/HoloNET.Sandbox.TestHarness -- http://127.0.0.1:5000 2 12 || result=1
           sleep 60; kill %1; cat soak.log
           pkill -9 -x holochain; began=$(date +%s)
-          curl -s -m 60 -w ' HTTP %{http_code} after %{time_total} s\n' http://127.0.0.1:5000/api/sandbox/holonet/status
+          curl -s -m 60 -w ' HTTP %{http_code} after %{time_total} s\n' http://127.0.0.1:5000/api/sandbox/holonet/status || echo 'no answer'
           for i in $(seq 1 150); do pgrep -f HoloNET.Sandbox.dll > /dev/null || { echo "the service stopped itself after $(( $(date +%s) - began )) s"; exit $result; }; sleep 1; done
           echo "The service kept running without its conductor"; exit 1
       - if: always()
