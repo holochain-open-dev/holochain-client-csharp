@@ -58,6 +58,22 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
         }
 
         [Fact]
+        public async Task Disconnecting_WhenTheConductorCutsTheConnection_StillDisconnects()
+        {
+            var (fake, admin) = await ConnectAdmin();
+            using (fake)
+            {
+                fake.CutConnectionOnClose = true;
+                var result = await admin.DisconnectAsync().WaitAsync(TimeSpan.FromSeconds(20));
+                Assert.True(result.IsDisconnected, result.Message);
+                Assert.False(admin.IsDisconnecting);
+                fake.CutConnectionOnClose = false;
+                Assert.True((await admin.ConnectAsync(fake.Uri)).IsConnected);
+                await admin.DisconnectAsync();
+            }
+        }
+
+        [Fact]
         public async Task ConnectingAgainWithoutAnAddress_UsesTheLastOne_UntilTheSettingsChange()
         {
             using (var first = new FakeConductor())

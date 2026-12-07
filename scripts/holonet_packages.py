@@ -5,7 +5,8 @@
   python scripts/holonet_packages.py check [--partial]       fast, no build: manifest vs the repo's projects (run by CI on every push; --partial skips projects in private submodules that are not checked out)
   python scripts/holonet_packages.py pack <out> [--only ID]  build + pack every package (all variants) at the family version
   python scripts/holonet_packages.py verify-packed <out>     exactly the expected .nupkg files, right version, variants consistent
-  python scripts/holonet_packages.py smoke <out>             install each package into a fresh app (local feed + nuget.org) and build it
+  python scripts/holonet_packages.py compat <folder>...      every target framework of each library still has everything the last published version had
+  python scripts/holonet_packages.py smoke <out> [folder]... install each package into a fresh app (these folders + nuget.org), build it and run it
   python scripts/holonet_packages.py verify-nuget            every package is on nuget.org at the family version
   python scripts/holonet_packages.py set-version X.Y.Z       one new version for the whole family (manifest, csproj files, release notes)
 
@@ -13,7 +14,7 @@ Variants: none = no conductor; both = .Embedded (Holochain 0.7.1 and 0.7.0); 0.7
 Those are for Windows. The libraries that list "platforms" in packages.json also have the same three for Linux and macOS, written "<version>@<platform>":
 .Embedded.LinuxX64 / .LinuxArm64 / .MacX64 / .MacArm64, then .Holochain071 / .Holochain070 (both versions = nothing after the platform).
 """
-import glob, io, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.request, xml.etree.ElementTree as ET, zipfile
+import glob, hashlib, io, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.request, xml.etree.ElementTree as ET, zipfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SUFFIX = {'none': '', 'both': '.Embedded', '0.7.1': '.Embedded.Holochain071', '0.7.0': '.Embedded.Holochain070'}
@@ -24,6 +25,9 @@ VERSION_SUFFIX = {'both': '', '0.7.1': '.Holochain071', '0.7.0': '.Holochain070'
 EMBEDDED_RE = r'\.Embedded(?:\.(?:LinuxX64|LinuxArm64|MacX64|MacArm64))?(?:\.Holochain07[01])?$'
 NUGET_LIMIT_MB = 250   # nuget.org rejects bigger packages
 CLIENT = 'NextGenSoftware.Holochain.HoloNET.Client'
+API = 'NextGenSoftware.Holochain.HoloNET.API'
+# SHA-256 of the OASIS hApp built for each Holochain version (release holochain-0.7.1-hypernet of NextGenSoftwareUK/OASIS-Holochain-hApp).
+OASIS_HAPP = {'0.7.1': 'ca33056f0cfa14d4a23f6f04a43fcc7d01c05c0b1d343099663894dd17ca22d2', '0.7.0': '48ca03262315dfdfaf3ab85cc541ce728c3b6c4be32b88c0565f428903cf68db'}
 FAMILY_PREFIX = 'NextGenSoftware.Holochain.HoloNET.'
 
 
@@ -249,8 +253,9 @@ def packages_markdown(m):
         '|---|---|',
         '| `check` | The manifest and the repository agree: every project that makes a package is listed, every variant exists, every version matches, and this page is current. |',
         '| `pack <folder>` | Builds and packs every package. |',
-        '| `verify-packed <folder>` | Every expected package exists and each depends only on its own variant. |',
-        '| `smoke <folder>` | Installs every package into a fresh app, builds it, runs it, and checks the conductors it bundles. |',
+        '| `verify-packed <folder>` | Every expected package exists, depends only on its own variant, and holds the OASIS hApp built for its Holochain version. |',
+        '| `smoke <folder>` | Installs every library into a fresh app, builds it and runs it. Installs the template pack, creates an app, builds it and uninstalls the pack. |',
+        '| `compat <folder>` | Every target framework of each library still has everything the last published version had. |',
         '| `verify-nuget` | After publishing: every package is on nuget.org at this version. |',
         '| `set-version X.Y.Z` | Moves the whole family to a new version. |',
         '| `docs` | Regenerates this page. |',
@@ -327,6 +332,13 @@ def verify_packed(out):
         size_mb = os.path.getsize(path) / 1048576
         if size_mb > NUGET_LIMIT_MB:
             errors.append(f'{pid}: {size_mb:.0f} MB is over the {NUGET_LIMIT_MB} MB nuget.org limit')
+        # Packages for both versions, or with no conductor, hold the 0.7.1 build.
+        holochain = '0.7.0' if split_variant(variant)[0] == '0.7.0' else '0.7.1'
+        with zipfile.ZipFile(path) as z:
+            happs = {n: hashlib.sha256(z.read(n)).hexdigest() for n in z.namelist() if n.endswith('/oasis.happ')}
+        if lib['id'] == API and len(happs) != 3:
+            errors.append(f'{pid}: expected oasis.happ in content and for both target frameworks, found {sorted(happs)}')
+        errors += [f'{pid}: {n} is not the OASIS hApp built for Holochain {holochain}' for n, digest in happs.items() if digest != OASIS_HAPP[holochain]]
         deps = nuspec_deps(path)
         family = {d: v for d, v in deps.items() if d.startswith(FAMILY_PREFIX)}
         for d, v in family.items():
@@ -340,11 +352,26 @@ def verify_packed(out):
             errors.append(f'{pid}: has no HoloNET dependency')
     if errors:
         fail(errors, 'verify-packed failed')
-    print(f'OK: all {len(expected)} packages present at {version}, variants consistent.')
+    print(f'OK: all {len(expected)} packages present at {version}, variants consistent, each OASIS hApp built for its Holochain version.')
 
 
 # ---- smoke: install each package into a fresh app and build it -------------------------------------------------------
-def smoke(out):
+def smoke_templates(nupkg, pid, work, cfg):
+    """Install the template pack, create a console app from it, build it and uninstall the pack. templates/test_templates.py tests every template."""
+    d = os.path.join(work, 'smoke-templates')
+    os.makedirs(d)
+    io.open(os.path.join(d, 'nuget.config'), 'w').write(cfg)
+    env = dict(os.environ, DOTNET_CLI_HOME=os.path.join(work, 'home'))   # leaves the templates installed on this computer alone
+    for cmd in (['new', 'install', nupkg], ['new', 'holonet-console', '-n', 'App'], ['build', 'App', '-nologo', '-v', 'q'], ['new', 'uninstall', pid]):
+        r = subprocess.run(['dotnet'] + cmd, cwd=d, env=env, capture_output=True, text=True)
+        if r.returncode != 0:
+            return f'dotnet {" ".join(cmd)}: ' + (r.stdout + r.stderr)[-600:]
+    r = subprocess.run(['dotnet', 'new', 'holonet-console', '-n', 'Gone'], cwd=d, env=env, capture_output=True, text=True)
+    return 'still installed after uninstall' if r.returncode == 0 else None
+
+
+def smoke(out, *more):
+    """more: folders with packages that are not on nuget.org yet, such as new NextGenSoftware libraries."""
     m = manifest()
     version = m['version']
     out = os.path.abspath(out)
@@ -352,12 +379,17 @@ def smoke(out):
     # A private packages folder: the global cache would serve stale copies of packages with the same version from an earlier run.
     os.environ['NUGET_PACKAGES'] = os.path.join(work, '.packages')
     cfg = (f'<configuration><packageSources><clear/><add key="local" value="{out}"/>'
+           + ''.join(f'<add key="local{i}" value="{os.path.abspath(x)}"/>' for i, x in enumerate(more)) +
            '<add key="nuget" value="https://api.nuget.org/v3/index.json"/></packageSources></configuration>')
     failures = []
     try:
         for lib, variant, pid in packages(m):
             if lib.get('kind') == 'templates':
-                continue   # not a library: python templates/test_templates.py <packages dir> builds and runs what it generates
+                problem = smoke_templates(os.path.join(out, f'{pid}.{version}.nupkg'), pid, work, cfg)
+                print(('FAIL  ' if problem else 'ok    ') + pid, flush=True)
+                if problem:
+                    failures.append((pid, problem))
+                continue
             name = 'smoke-' + re.sub(r'[^A-Za-z0-9]', '-', pid[len(FAMILY_PREFIX):])
             d = os.path.join(work, name)
             os.makedirs(d)
@@ -368,16 +400,49 @@ def smoke(out):
                 f'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>{tfm}</TargetFramework>'
                 f'<NoWarn>$(NoWarn);NU1902;NU1903;NU1904</NoWarn></PropertyGroup>'
                 f'<ItemGroup><PackageReference Include="{pid}" Version="{version}" /></ItemGroup></Project>')
-            io.open(os.path.join(d, 'Program.cs'), 'w').write('System.Console.WriteLine("ok");\n')
+            io.open(os.path.join(d, 'Program.cs'), 'w').write(
+                # Loading every public type needs every dependency of the package to be there.
+                f'System.Console.WriteLine(System.Reflection.Assembly.Load("{lib["id"]}").GetExportedTypes().Length + " types");\n')
             r = subprocess.run(['dotnet', 'build', d, '-nologo', '-v', 'q'], capture_output=True, text=True)
+            if r.returncode == 0:
+                r = subprocess.run(['dotnet', 'run', '--no-build', '--project', d], capture_output=True, text=True)
             print(('ok    ' if r.returncode == 0 else 'FAIL  ') + pid, flush=True)
             if r.returncode != 0:
-                failures.append((pid, '\n'.join(l for l in (r.stdout + r.stderr).splitlines() if 'error' in l.lower())[:600]))
+                failures.append((pid, '\n'.join(l for l in (r.stdout + r.stderr).splitlines() if 'error' in l.lower() or 'exception' in l.lower())[:600]))
     finally:
         shutil.rmtree(work, ignore_errors=True)
     if failures:
         fail([f'{p}: {e}' for p, e in failures], 'smoke failed')
-    print(f'OK: every one of the {len([x for x in packages(m) if x[0].get("kind") != "templates"])} library packages installs and builds in a fresh app.')
+    print(f'OK: all {len(packages(m))} packages pass: each library installs, builds and runs in a fresh app, and the template pack installs, makes an app that builds, and uninstalls.')
+
+
+# ---- compat: nothing public or protected went missing since the last published version ---------------------------------
+def compat(*folders):
+    work = tempfile.mkdtemp(prefix='holonet-compat-')
+    failures, checked = [], 0
+    try:
+        run(['dotnet', 'tool', 'install', 'Microsoft.DotNet.ApiCompat.Tool', '--tool-path', work])
+        for path in sorted(p for folder in folders for p in glob.glob(os.path.join(folder, '*.nupkg'))):
+            pid, version = re.fullmatch(r'(.+?)\.(\d+\.\d+\.\d+)\.nupkg', os.path.basename(path)).groups()
+            if re.search(EMBEDDED_RE, pid) or pid.endswith('.Templates'):
+                continue   # the Embedded packages are the same library with a conductor added; templates have no library
+            feed = f'https://api.nuget.org/v3-flatcontainer/{pid.lower()}/'
+            key = lambda v: [int(n) for n in v.split('.')]
+            old = max((v for v in json.load(urllib.request.urlopen(feed + 'index.json'))['versions'] if re.fullmatch(r'\d+\.\d+\.\d+', v) and key(v) < key(version)), key=key)
+            baseline = os.path.join(work, f'{pid}.{old}.nupkg')
+            urllib.request.urlretrieve(f'{feed}{old}/{pid.lower()}.{old}.nupkg', baseline)
+            frameworks = [sorted({n.split('/')[1] for n in zipfile.ZipFile(p).namelist() if n.startswith('lib/') and n.endswith('.dll')}) for p in (baseline, path)]
+            r = subprocess.run([os.path.join(work, 'apicompat'), 'package', os.path.abspath(path), '--baseline-package', baseline], capture_output=True, text=True)
+            ok = r.returncode == 0 and frameworks[1] and set(frameworks[0]) <= set(frameworks[1])
+            print(('ok    ' if ok else 'FAIL  ') + f'{pid} {old} -> {version}: {", ".join(frameworks[1])}', flush=True)
+            checked += 1
+            if not ok:
+                failures.append(f'{pid} (was {frameworks[0]}): {(r.stdout + r.stderr)[:3000]}')
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    if failures or not checked:
+        fail(failures or ['no packages found'], 'compat failed')
+    print(f'OK: {checked} libraries keep everything their last published version had.')
 
 
 # ---- verify-nuget ----------------------------------------------------------------------------------------------------
@@ -447,7 +512,9 @@ def main():
     elif a[0] == 'verify-packed':
         verify_packed(a[1])
     elif a[0] == 'smoke':
-        smoke(a[1])
+        smoke(*a[1:])
+    elif a[0] == 'compat':
+        compat(*a[1:])
     elif a[0] == 'verify-nuget':
         verify_nuget(int(a[a.index('--wait') + 1]) if '--wait' in a else 0)
     elif a[0] == 'docs':
