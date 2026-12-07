@@ -58,6 +58,36 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
         }
 
         [Fact]
+        public async Task ConnectingAgainWithoutAnAddress_UsesTheLastOne_UntilTheSettingsChange()
+        {
+            using (var first = new FakeConductor())
+            using (var second = new FakeConductor())
+            {
+                var dna = new HoloNETDNA { AutoStartHolochainConductor = false, HolochainConductorAdminURI = "ws://127.0.0.1:1", HolochainConductorAppAgentURI = "ws://127.0.0.1:1" };
+                var admin = new HoloNETClientAdmin(dna);
+                Assert.True((await admin.ConnectAsync(first.Uri)).IsConnected);
+                await admin.DisconnectAsync();
+
+                var again = await admin.ConnectAsync();
+                Assert.True(again.IsConnected, again.Message);
+                first.Respond = (type, value) => FakeConductor.Ok("agent_pub_key_generated", Agent());
+                Assert.False((await admin.GenerateAgentPubKeyAsync()).IsError);
+                Assert.Single(first.Requests);
+                Assert.Equal(0, second.Requests.Count);
+                await admin.DisconnectAsync();
+
+                admin.HoloNETDNA.HolochainConductorAdminURI = second.Uri;
+                var changed = await admin.ConnectAsync();
+                Assert.True(changed.IsConnected, changed.Message);
+                second.Respond = (type, value) => FakeConductor.Ok("agent_pub_key_generated", Agent());
+                Assert.False((await admin.GenerateAgentPubKeyAsync()).IsError);
+                Assert.Single(first.Requests);
+                Assert.Equal(1, second.Requests.Count);
+                await admin.DisconnectAsync();
+            }
+        }
+
+        [Fact]
         public async Task GenerateAgentPubKey_DecodesTheKey_AndReportsConductorErrors()
         {
             var (fake, admin) = await ConnectAdmin();

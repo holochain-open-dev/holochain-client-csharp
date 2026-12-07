@@ -3,7 +3,7 @@
 ## Unreleased
 
 - **Fixed: calls made at the same time on one client could fail or never finish.** The client kept what it knows about each request in plain dictionaries, so parallel calls could throw "Operations that change non-concurrent collections must have exclusive access" or lose an answer. They are now thread-safe, for the app and admin clients. Nothing public or protected changed, so classes that derive from the client still compile and run.
-- **Fixed: connecting a client to a different conductor went back to the first one.** After `DisconnectAsync`, `ConnectAsync` with another address silently used the address of the first connection (in NextGenSoftware.WebSocket).
+- **Fixed: connecting a client to a different conductor went back to the first one.** After `DisconnectAsync`, `ConnectAsync` with another address silently used the address of the first connection (in NextGenSoftware.WebSocket). `ConnectAsync` without an address, which is also how a dropped client reconnects, uses the last address, unless the addresses in `HoloNETDNA` have changed since.
 
 ## v4.6.2 - 2026-11-25
 

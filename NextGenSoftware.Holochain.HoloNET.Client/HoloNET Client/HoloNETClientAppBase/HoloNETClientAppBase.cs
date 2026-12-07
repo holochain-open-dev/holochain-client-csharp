@@ -375,7 +375,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
            // _taskCompletionAgentPubKeyAndDnaHashRetrieved = new Dictionary<string, TaskCompletionSource<AgentPubKeyDnaHash>>(); //TODO: Need to init all of these in the code base for each call! ;-)
 
             if (string.IsNullOrEmpty(holochainConductorURI))
-                holochainConductorURI = HoloNETDNA.HolochainConductorAppAgentURI;
+                holochainConductorURI = AddressWhenNoneGiven(HoloNETDNA.HolochainConductorAppAgentURI);
 
             Log($"APP: Connecting To App(Agent) WebSocket...", LogType.Info);
             return await base.ConnectAsync(holochainConductorURI, connectedCallBackMode, retrieveAgentPubKeyAndDnaHashMode, retrieveAgentPubKeyAndDnaHashFromConductor, retrieveAgentPubKeyAndDnaHashFromSandbox, automaticallyAttemptToRetrieveFromConductorIfSandBoxFails, automaticallyAttemptToRetrieveFromSandBoxIfConductorFails, updateHoloNETDNAWithAgentPubKeyAndDnaHashOnceRetrieved);

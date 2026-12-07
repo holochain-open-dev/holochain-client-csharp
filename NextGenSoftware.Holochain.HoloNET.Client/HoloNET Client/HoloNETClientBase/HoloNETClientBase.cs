@@ -206,6 +206,15 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         // Calls come from any thread and answers arrive on the WebSocket's. These collections keep the types that derived classes were built against, so the client
         // only uses them (and the zome and function names) while it holds this lock.
         private protected readonly object _requestsLock = new object();
+
+        private string _lastAddress;
+        private (string Admin, string App) _settingsAtLastConnect;
+
+        // Connecting again without an address goes back to the conductor last used, unless the addresses in HoloNETDNA have changed since.
+        private protected string AddressWhenNoneGiven(string addressInSettings)
+        {
+            return _lastAddress != null && _settingsAtLastConnect == (HoloNETDNA.HolochainConductorAdminURI, HoloNETDNA.HolochainConductorAppAgentURI) ? _lastAddress : addressInSettings;
+        }
         protected List<string> _pendingRequests = new List<string>();
         protected bool _connectingAsync = false;
         protected bool _updateDnaHashAndAgentPubKey = true;
@@ -554,6 +563,8 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                     holochainConductorURI = EndPoint.AbsoluteUri;
 
                 this.EndPoint = new Uri(holochainConductorURI);
+                _lastAddress = holochainConductorURI;
+                _settingsAtLastConnect = (HoloNETDNA.HolochainConductorAdminURI, HoloNETDNA.HolochainConductorAppAgentURI);
 
                 if (WebSocket.State != WebSocketState.Connecting && WebSocket.State != WebSocketState.Open && WebSocket.State != WebSocketState.Aborted)
                 {
