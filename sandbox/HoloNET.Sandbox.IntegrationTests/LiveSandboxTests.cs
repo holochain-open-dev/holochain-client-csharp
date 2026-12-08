@@ -93,6 +93,38 @@ public class LiveSandboxTests : IClassFixture<SandboxHost>
         Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsJsonAsync(Base + "records", new { text = "" })).StatusCode);
     }
 
+    /// <summary>
+    /// While WEB4 reads a record it may write a capability grant to the sandbox agent's chain, so the sandbox writes nothing else to it
+    /// until WEB4 ends the hold (run 47919642656 failed with "the source chain head has moved" without this).
+    /// </summary>
+    [Fact]
+    public async Task ARecordHeldForItsReaderKeepsOtherWritesWaitingUntilTheHoldEnds()
+    {
+        using var a = _host.Client(_a, "records"); using var b = _host.Client(_b);
+        await Result(b.PutAsJsonAsync(Base + "data/warm", new { value = "up" }));
+        var saved = await Result(a.PostAsJsonAsync(Base + "records", new { text = "held", holdForReader = true }));
+        string hold = saved.GetProperty("hold").GetString();
+        Assert.False(string.IsNullOrEmpty(hold));
+
+        var waiting = Result(b.PutAsJsonAsync(Base + "data/other", new { value = "waits" }));
+        await Task.Delay(1500);
+        Assert.False(waiting.IsCompleted, "another visitor's write went ahead during the hold");
+        Assert.False((await Result(b.DeleteAsync(Base + "records/hold/" + hold))).GetBoolean(), "only the visitor who saved the record can end its hold");
+        Assert.True((await Result(a.DeleteAsync(Base + "records/hold/" + hold))).GetBoolean());
+        await waiting.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.False((await Result(a.DeleteAsync(Base + "records/hold/" + hold))).GetBoolean(), "a hold ends once");
+    }
+
+    [Fact]
+    public async Task AHoldThatIsNeverEndedRunsOut()
+    {
+        using var a = _host.Client(_a, "records"); using var b = _host.Client(_b);
+        await Result(a.PostAsJsonAsync(Base + "records", new { text = "forgotten", holdForReader = true }));
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        await Result(b.PutAsJsonAsync(Base + "data/after", new { value = "later" }));
+        Assert.InRange(timer.Elapsed, SandboxService.ReaderHold - TimeSpan.FromSeconds(2), SandboxService.ReaderHold + TimeSpan.FromSeconds(20));
+    }
+
     [Theory]
     [InlineData("api", "greeting = Hello, Holochain!")]
     [InlineData("client", "Created an avatar, ActionHash ")]

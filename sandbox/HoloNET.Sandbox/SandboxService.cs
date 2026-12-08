@@ -162,19 +162,67 @@ namespace HoloNETSandbox
         }
 
         // ---- one record for another program to read ---------------------------------------------------------------------------------
-        /// <summary>Saves a holon with HoloNET and says where it is, so that another program on the same conductor (WEB4) can read it back itself.</summary>
-        public Task<object> SaveRecordAsync(string visitor, string text)
+        /// <summary>
+        /// Saves a holon with HoloNET and says where it is, so that another program on the same conductor (WEB4) can read it back itself.
+        /// The first time WEB4 reads from an app, it grants itself a capability, and that grant is written to the sandbox agent's own source
+        /// chain. Anything else written to that chain meanwhile makes the conductor refuse one of the two ("the source chain head has moved").
+        /// So with <paramref name="holdForReader"/> the sandbox keeps its one place for calls until the reader ends the hold, or
+        /// <see cref="ReaderHold"/> has passed.
+        /// </summary>
+        public async Task<object> SaveRecordAsync(string visitor, string text, bool holdForReader = false)
         {
             Session(visitor);
             if (SandboxRules.CleanPost("record", text) is not { } record) throw new SandboxException(400, $"A record's text is 1 to {SandboxRules.MaxBoardText} characters.");
-            return UseApiAsync<object>(async () =>
+            if (!holdForReader) return await UseApiAsync<object>(() => CreateRecordAsync(record.Text, null));
+
+            var conductor = await UseConductorAsync();
+            if (!await _api.WaitAsync(CallTimeout)) { conductor.Dispose(); throw new SandboxException(503, "The sandbox's conductor is busy. Try again in a moment."); }
+            string hold = Guid.NewGuid().ToString("N");
+            int ended = 0;
+            void End()
             {
-                string id = Guid.NewGuid().ToString();
-                var saved = await _apps.Api.HoloNETClientAppAgent.CallZomeFunctionAsync("oasis", "create_entry_holon",
-                    new Dictionary<string, object> { ["id"] = id, ["name"] = "HoloNET sandbox record", ["description"] = record.Text });
-                if (saved.IsError || saved.Records.Count == 0) throw new SandboxException(502, "Holochain did not save it: " + saved.Message);
-                return new { id, appId = SandboxApps.ApiAppId, instance = _apps.Instance, actionHash = saved.Records[0].ActionHash, text = record.Text };
-            });
+                if (Interlocked.Exchange(ref ended, 1) != 0) return;
+                _holds.TryRemove(hold, out _);
+                _api.Release();
+                conductor.Dispose();
+            }
+            Task<object> work;
+            try { work = CreateRecordAsync(record.Text, hold); }
+            catch { End(); throw; }
+            try
+            {
+                object answer = await work.WaitAsync(CallTimeout);
+                _holds[hold] = (visitor, End);
+                _ = Task.Delay(ReaderHold).ContinueWith(_ => End(), TaskScheduler.Default);       // a reader that never answers
+                return answer;
+            }
+            catch (TimeoutException)
+            {
+                _ = work.ContinueWith(_ => End(), TaskScheduler.Default);       // only when the call has really ended
+                throw new SandboxException(504, "The sandbox's conductor did not answer in time.");
+            }
+            catch { End(); throw; }
+        }
+
+        /// <summary>Ends a hold that <see cref="SaveRecordAsync"/> started for this visitor. False if there is none (it may have run out).</summary>
+        public bool EndHold(string visitor, string hold)
+        {
+            if (hold == null || !_holds.TryGetValue(hold, out var held) || held.Visitor != visitor) return false;
+            held.End();
+            return true;
+        }
+
+        /// <summary>How long a record's reader may keep the sandbox's place for calls. WEB4's first read, grant included, takes well under a second.</summary>
+        public static readonly TimeSpan ReaderHold = TimeSpan.FromSeconds(10);
+        private readonly ConcurrentDictionary<string, (string Visitor, Action End)> _holds = new();
+
+        private async Task<object> CreateRecordAsync(string text, string hold)
+        {
+            string id = Guid.NewGuid().ToString();
+            var saved = await _apps.Api.HoloNETClientAppAgent.CallZomeFunctionAsync("oasis", "create_entry_holon",
+                new Dictionary<string, object> { ["id"] = id, ["name"] = "HoloNET sandbox record", ["description"] = text });
+            if (saved.IsError || saved.Records.Count == 0) throw new SandboxException(502, "Holochain did not save it: " + saved.Message);
+            return new { id, appId = SandboxApps.ApiAppId, instance = _apps.Instance, actionHash = saved.Records[0].ActionHash, text, hold };
         }
 
         // ---- demos and HyperNET runs: both install apps on the conductor, so they share the same few places -----------------------
