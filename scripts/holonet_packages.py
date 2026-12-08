@@ -8,7 +8,8 @@
   python scripts/holonet_packages.py compat <folder>...      every target framework of each library still has everything the last published version had
   python scripts/holonet_packages.py smoke <out> [folder]... install each package into a fresh app (these folders + nuget.org), build it and run it
   python scripts/holonet_packages.py verify-nuget            every package is on nuget.org at the family version
-  python scripts/holonet_packages.py set-version X.Y.Z       one new version for the whole family (manifest, csproj files, release notes)
+  python scripts/holonet_packages.py set-version X.Y.Z       one new version for the whole family (manifest, csproj files, release notes from its CHANGELOG.md section)
+  python scripts/holonet_packages.py release-notes           write the CHANGELOG.md section of the family version into every package's release notes
 
 Variants: none = no conductor; both = .Embedded (Holochain 0.7.1 and 0.7.0); 0.7.1 = .Embedded.Holochain071; 0.7.0 = .Embedded.Holochain070.
 Those are for Windows. The libraries that list "platforms" in packages.json also have the same three for Linux and macOS, written "<version>@<platform>":
@@ -85,11 +86,31 @@ def fail(errors, what):
 
 
 # ---- check: manifest vs the repository (no build) --------------------------------------------------------------------
+# The HoloNET version a template's new project references (its HoloNETVersion parameter).
+TEMPLATE_VERSION = re.compile(r'("HoloNETVersion"\s*:\s*\{[^{}]*?"defaultValue"\s*:\s*")[^"]*(")', re.S)
+
+
+def template_files():
+    return sorted(glob.glob(os.path.join(REPO, 'templates', 'content', '*', '.template.config', 'template.json')))
+
+
+def template_versions():
+    """{template folder: the HoloNET version its new projects reference, or None when it has no HoloNETVersion parameter}"""
+    found = {}
+    for tj in template_files():
+        v = TEMPLATE_VERSION.search(io.open(tj, encoding='utf-8').read())
+        found[os.path.basename(os.path.dirname(os.path.dirname(tj)))] = v.group(0).rsplit('"', 2)[1] if v else None
+    return found
+
+
 def check(partial=False):
     """partial: skip libraries whose project is missing (private submodules a public CI run cannot clone); a release always runs the full check."""
     m = manifest()
     errors = []
     skipped = []
+    for name, v in template_versions().items():
+        if v != m['version']:
+            errors.append(f'template {name} creates projects on HoloNET {v}, not {m["version"]} (run: python scripts/holonet_packages.py set-version {m["version"]})')
     ids = [p[2] for p in packages(m)]
     for dup in {i for i in ids if ids.count(i) > 1}:
         errors.append(f'package id listed twice: {dup}')
@@ -211,6 +232,17 @@ def packages_markdown(m):
             '',
         ]
     lines += [
+        '## Which OASIS hApp each package contains',
+        '',
+        'The HoloNET API and HoloNET Manager packages include the OASIS hApp (`oasis.happ`), which the API uses to store data. A hApp is built for one Holochain version:',
+        '',
+        '| Packages | OASIS hApp built for |',
+        '|---|---|',
+        '| API and Manager packages ending in `.Holochain070` | Holochain 0.7.0 |',
+        '| Every other API and Manager package | Holochain 0.7.1 |',
+        '',
+        'To run a package with the 0.7.1 build on a 0.7.0 conductor, use `oasis-holochain-0.7.0.happ` from the [OASIS hApp release](https://github.com/NextGenSoftwareUK/OASIS-Holochain-hApp/releases/tag/holochain-0.7.1-hypernet): with the 0.7.1 build, signals between agents do not arrive on 0.7.0. The other libraries contain no hApp. `verify-packed` checks the SHA-256 of the hApp in every package.',
+        '',
         '## All packages',
         '',
         '| Package | Version |',
@@ -311,9 +343,18 @@ def nuspec_deps(path):
     return {d.get('id'): d.get('version') for d in root.iterfind('.//n:dependency', ns)}
 
 
+def nuspec_release_notes(nupkg):
+    with zipfile.ZipFile(nupkg) as z:
+        name = next(n for n in z.namelist() if n.endswith('.nuspec') and '/' not in n)
+        root = ET.fromstring(z.read(name))
+    found = root.find('.//{*}releaseNotes')
+    return (found.text or '') if found is not None else ''
+
+
 def verify_packed(out):
     m = manifest()
     version = m['version']
+    notes = changelog_notes(version).replace('\r\n', '\n').strip()
     errors = []
     expected = {pid: f'{pid}.{version}.nupkg' for _, _, pid in packages(m)}
     for pid, fname in expected.items():
@@ -327,6 +368,8 @@ def verify_packed(out):
         path = os.path.join(out, expected[pid])
         if not os.path.exists(path):
             continue
+        if nuspec_release_notes(path).replace('\r\n', '\n').strip() != notes:
+            errors.append(f'{pid}: its release notes are not the CHANGELOG.md section for v{version} (run: python scripts/holonet_packages.py release-notes)')
         if lib.get('kind') == 'templates':
             continue   # a template pack depends on nothing; the template tests check what it generates
         size_mb = os.path.getsize(path) / 1048576
@@ -352,7 +395,7 @@ def verify_packed(out):
             errors.append(f'{pid}: has no HoloNET dependency')
     if errors:
         fail(errors, 'verify-packed failed')
-    print(f'OK: all {len(expected)} packages present at {version}, variants consistent, each OASIS hApp built for its Holochain version.')
+    print(f'OK: all {len(expected)} packages present at {version}, variants consistent, each OASIS hApp built for its Holochain version, release notes from CHANGELOG.md.')
 
 
 # ---- smoke: install each package into a fresh app and build it -------------------------------------------------------
@@ -469,33 +512,63 @@ def verify_nuget(wait_minutes=0):
 
 
 # ---- set-version -----------------------------------------------------------------------------------------------------
+def changelog_notes(version):
+    """The NuGet release notes every package of the version carries (release_notes.package_notes). Exits when CHANGELOG.md has no section for it."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import release_notes
+    try:
+        return release_notes.package_notes(release_notes.read('CHANGELOG.md'), 'v' + version)
+    except ValueError as e:
+        sys.exit(f"{e} Every package's release notes are that section.")
+
+
+def write_release_notes(version=None):
+    """Replaces the release notes of every listed project with the CHANGELOG.md section of the version, so no package repeats an older release's notes."""
+    m = manifest()
+    version = version or m['version']
+    notes = changelog_notes(version)
+    escaped = notes.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+    for lib in m['libraries']:
+        path = os.path.join(REPO, lib['project'])
+        if not os.path.exists(path):
+            sys.exit(f'{lib["project"]} is missing: check out the private submodules first.')
+        raw = io.open(path, encoding='utf-8-sig', newline='').read()
+        bom = io.open(path, 'rb').read(3) == b'\xef\xbb\xbf'
+        eol = '\r\n' if '\r\n' in raw else '\n'
+        body = escaped.rstrip('\n').replace('\n', eol)
+        if '<PackageReleaseNotes>' in raw:
+            s = re.sub(r'<PackageReleaseNotes>.*?</PackageReleaseNotes>', lambda _: f'<PackageReleaseNotes>{body}</PackageReleaseNotes>', raw, count=1, flags=re.S)
+        else:
+            s = raw.replace('</PropertyGroup>', f'  <PackageReleaseNotes>{body}</PackageReleaseNotes>{eol}  </PropertyGroup>', 1)
+        io.open(path, 'w', encoding='utf-8-sig' if bom else 'utf-8', newline='').write(s)
+    print(f'Release notes of all {len(m["libraries"])} projects are the CHANGELOG.md section for v{version}.')
+
+
 def set_version(new):
     if not re.fullmatch(r'\d+\.\d+\.\d+', new):
         sys.exit('version must look like 4.6.0')
+    changelog_notes(new)    # before anything changes: a version without its changelog section can't be released
     m = manifest()
     old = m['version']
     text = io.open(os.path.join(REPO, 'packages.json'), encoding='utf-8').read()
     io.open(os.path.join(REPO, 'packages.json'), 'w', encoding='utf-8', newline='').write(re.sub(r'("version":\s*")[^"]+(")', r'\g<1>' + new + r'\2', text, count=1))
-    note = f'## v{new} - Part of the HoloNET {new} release (every HoloNET package is versioned together): https://github.com/holochain-open-dev/holochain-client-csharp/releases/tag/v{new}'
     for lib in m['libraries']:
         path = os.path.join(REPO, lib['project'])
         raw = io.open(path, encoding='utf-8-sig', newline='').read()
         bom = io.open(path, 'rb').read(3) == b'\xef\xbb\xbf'
         s = re.sub(r'<Version>[^<]*</Version>', f'<Version>{new}</Version>', raw, count=1)
-        if note not in s and '<PackageReleaseNotes>' in s:
-            i = s.index('<PackageReleaseNotes>') + len('<PackageReleaseNotes>')
-            eol = '\r\n' if '\r\n' in s else '\n'
-            s = s[:i] + note.replace('&', '&amp;') + eol + eol + s[i:]
         io.open(path, 'w', encoding='utf-8-sig' if bom else 'utf-8', newline='').write(s)
     hn = os.path.join(REPO, 'NextGenSoftware.Holochain.HoloNET.HyperNET', 'HyperNET.cs')
     if os.path.exists(hn):
         raw = io.open(hn, encoding='utf-8-sig', newline='').read()
         io.open(hn, 'w', encoding='utf-8', newline='').write(re.sub(r'(public const string Version = ")[^"]+(")', r'\g<1>' + new + r'\2', raw))
-    for tj in glob.glob(os.path.join(REPO, 'templates', 'content', '*', '.template.config', 'template.json')):
-        t = io.open(tj, encoding='utf-8').read()
-        io.open(tj, 'w', encoding='utf-8', newline='').write(t.replace('"defaultValue": "' + old + '"', '"defaultValue": "' + new + '"'))
+    # Every template, whatever version it was left at: replacing only the previous version left templates of 4.6.2 creating apps on 4.6.0 or 4.6.1.
+    for tj in template_files():
+        t = io.open(tj, encoding='utf-8', newline='').read()
+        io.open(tj, 'w', encoding='utf-8', newline='').write(TEMPLATE_VERSION.sub(lambda v: v.group(1) + new + v.group(2), t))
+    write_release_notes(new)
     docs()
-    print(f'Family version {old} -> {new}. Add its CHANGELOG.md section, then commit, push and run the publish job.')
+    print(f'Family version {old} -> {new}, with the release notes from CHANGELOG.md. Commit, push and run the publish job.')
 
 
 def main():
@@ -519,6 +592,8 @@ def main():
         verify_nuget(int(a[a.index('--wait') + 1]) if '--wait' in a else 0)
     elif a[0] == 'docs':
         docs()
+    elif a[0] == 'release-notes':
+        write_release_notes()
     elif a[0] == 'set-version':
         set_version(a[1])
     else:

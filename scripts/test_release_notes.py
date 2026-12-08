@@ -68,5 +68,32 @@ class ReleaseNotes(unittest.TestCase):
                 self.assertIn('holonet-signalr', f.read())
 
 
+
+    def test_package_notes_are_the_versions_own_section(self):
+        notes = r.package_notes(LOG, 'v1.2.1')
+        self.assertTrue(notes.startswith('HoloNET 1.2.1 - 2026-01-02 (Holochain 0.7.1)\n'))
+        self.assertIn(r.URL + '/releases/tag/v1.2.1', notes)
+        self.assertIn('hard-wrapped onto a second line', notes)
+        self.assertIn(r.URL + '/blob/v1.2.1/docs/a.md', notes)
+        self.assertNotIn('Ten.', notes)     # the newer release
+        self.assertNotIn('Short.', notes)   # the older release: 4.6.2's packages repeated 4.6.1's notes
+        with self.assertRaises(ValueError):
+            r.package_notes(LOG, 'v1.2.0')
+        self.assertEqual(r.package_notes(LOG.replace('\n', '\r\n'), 'v1.2.1'), notes)
+
+    def test_package_notes_survive_the_nuspec(self):
+        import zipfile
+        import holonet_packages as hp
+        notes = r.package_notes(LOG, 'v1.2.1') + 'A & B <C>\n'
+        escaped = notes.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, 'x.1.2.1.nupkg')
+            with zipfile.ZipFile(path, 'w') as z:
+                z.writestr('x.nuspec', '<?xml version="1.0"?><package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">'
+                                       f'<metadata><id>x</id><releaseNotes>{escaped}</releaseNotes></metadata></package>')
+                z.writestr('lib/readme.nuspec.txt', 'not the nuspec')
+            self.assertEqual(hp.nuspec_release_notes(path), notes)
+
+
 if __name__ == '__main__':
     unittest.main()
