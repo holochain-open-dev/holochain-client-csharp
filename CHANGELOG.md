@@ -1,5 +1,24 @@
 # Changelog
 
+## v4.6.4 - 2026-12-08 (HyperNET: verified senders, steadier zones)
+
+Improvements to HyperNET. Nothing else in HoloNET changed. HoloNET supports Holochain 0.7.1 and 0.7.0, as before.
+
+### Upgrading from 4.6.3
+
+- **Update every HoloNET package to 4.6.4 together.** All HoloNET packages are released at one version and depend on each other at that version. The NextGenSoftware libraries stay at 2.0.5.
+- **No code changes are needed.** Nothing public was removed or changed; HyperNET only gains new options.
+- **On Holochain 0.7.1, set `HyperNETOptions.Transport = HyperNETTransport.DirectSignals`.** It is recommended there. The default stays `ZomeSignals`, which also works on 0.7.0.
+
+### HyperNET
+
+- **New: `HyperNETOptions.Transport`.** `HyperNETTransport.DirectSignals` (Holochain 0.7.1) sends each packet as a direct signal, signed by the sender's conductor and checked by the receiver's, so every packet uses the sender's verified identity. It is faster too. `ZomeSignals` stays the default and works on 0.7.0.
+- **Fixed:** a player whose machine crashed could reappear in the zone list.
+- **Fixed:** a late, older position could replace a newer one.
+- **Fixed:** one player with a slow connection could hold up a sender's updates to everyone else.
+- **Changed:** far updates go to at most `HyperNETOptions.MaxFarPeers` players (16 by default) at a time, taking turns. Heartbeats go only to players who haven't had anything else recently. Players who join together introduce each other directly.
+- **Tests:** 13 new unit tests for the session.
+
 ## v4.6.3 - 2026-12-08 (parallel calls, connecting to a new address, a hApp for each Holochain version)
 
 Fixes for apps that make several calls at once, move a client from one conductor to another, or run Holochain 0.7.0. HoloNET supports Holochain 0.7.1 and 0.7.0, as before. Nothing public was removed or changed, so for most apps upgrading is only a package update.
