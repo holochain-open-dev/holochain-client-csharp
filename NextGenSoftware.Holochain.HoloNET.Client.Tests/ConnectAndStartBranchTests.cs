@@ -115,6 +115,12 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
             finally { try { Directory.Delete(dir, true); } catch { } }
         }
 
+        private static bool HasStarted(Process process)
+        {
+            try { _ = process.Id; return true; }
+            catch (InvalidOperationException) { return false; } // "No process is associated with this object": Start was never called.
+        }
+
         /// <summary>A "holochain" that can't create a config: the error is reported and nothing is launched (no stray PowerShell).</summary>
         [Fact]
         public async Task ConfigCreationFails_NothingIsLaunched()
@@ -134,14 +140,16 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
                 var admin = new HoloNETClientAdmin(dna);
                 var errors = new List<string>();
                 admin.OnError += (s, e) => errors.Add(e.Reason);
-                int powerShells = Process.GetProcessesByName("powershell").Length;
                 bool started = false;
                 admin.OnHolochainConductorStarted += (s, e) => started = true;
 
                 await admin.StartHolochainConductorAsync();
                 Assert.False(started);
                 Assert.Contains(errors, e => e.Contains("Created config at") || e.Contains("no conductor config"));
-                Assert.True(Process.GetProcessesByName("powershell").Length <= powerShells, "a PowerShell host was started without a config");
+                // This client's own conductor process (the PowerShell host on Windows) was never started. Counting every
+                // PowerShell on the machine failed whenever another test started one at the same time.
+                var process = (Process)typeof(HoloNETClientBase).GetField("_conductorProcess", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(admin);
+                Assert.True(process == null || !HasStarted(process), "a PowerShell host was started without a config");
             }
             finally { try { Directory.Delete(dir, true); } catch { } }
         }

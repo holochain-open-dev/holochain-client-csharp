@@ -1,0 +1,94 @@
+name: Client tests
+
+# Runs the whole HoloNET Client test suite, then the same client against a real Holochain conductor. Needs no secrets: HoloNET ORM, API and HyperNET are private,
+# so their tests use the published packages on top of the client built here (see UsePublishedPackages in the test project).
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main, Development, 'fix/**']
+
+permissions:
+  contents: read
+
+env:
+  TESTS: NextGenSoftware.Holochain.HoloNET.Client.Tests
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  suite:
+    runs-on: windows-latest     # some of these tests are about starting the conductor on Windows
+    timeout-minutes: 30
+    steps: &setup
+      - name: Allow long paths (Windows)
+        if: runner.os == 'Windows'
+        run: git config --system core.longpaths true
+      - uses: actions/checkout@v4
+        with:
+          path: holochain-client-csharp
+      - uses: actions/checkout@v4
+        with:
+          repository: NextGenSoftwareUK/NextGenSoftware-Libraries
+          path: NextGenSoftware-Libraries
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Tests
+        working-directory: holochain-client-csharp
+        env:
+          LIVE: ${{ github.job == 'live' }}
+          HOLOCHAIN: ${{ matrix.holochain }}
+          HOLONET_TEST_DOWNLOAD: 1     # also run the tests that download the real conductor and hc
+        run: |
+          results=$PWD/results
+          if [ "$LIVE" = true ]; then
+            mkdir -p "$RUNNER_TEMP/live" && cd "$RUNNER_TEMP/live"
+            release=https://github.com/holochain/holochain/releases/download/holochain-$HOLOCHAIN
+            for tool in holochain hc; do curl -fsSL -o $tool $release/$tool-x86_64-unknown-linux-gnu; chmod +x $tool; done
+            curl -fsSL -o api.zip https://api.nuget.org/v3-flatcontainer/nextgensoftware.holochain.holonet.api/4.6.2/nextgensoftware.holochain.holonet.api.4.6.2.nupkg
+            unzip -jo api.zip content/oasis.happ
+            # A hApp is built for one Holochain version: the one in the package is for 0.7.1.
+            if [ "$HOLOCHAIN" = 0.7.0 ]; then curl -fsSL -o oasis.happ https://github.com/NextGenSoftwareUK/OASIS-Holochain-hApp/releases/download/holochain-0.7.1-hypernet/oasis-holochain-0.7.0.happ; fi
+            ./hc app unpack oasis.happ -o unpacked --force
+            cat unpacked/happ.yaml
+            # The same app, allowed to clone its cell, and with membrane proofs given later.
+            for kind in clone memproofs; do cp -r unpacked $kind; sed -i "0,/^name: oasis$/s//name: oasis-$kind/" $kind/happ.yaml; done
+            sed -i 's/clone_limit: 0/clone_limit: 3/' clone/happ.yaml; grep 'clone_limit: 3' clone/happ.yaml
+            sed -i 's/allow_deferred_memproofs: false/allow_deferred_memproofs: true/' memproofs/happ.yaml; grep 'allow_deferred_memproofs: true' memproofs/happ.yaml
+            for kind in clone memproofs; do ./hc app pack $kind -o oasis-$kind.happ; done
+            mkdir sandbox
+            echo test | ./hc sandbox --piped -H "$PWD/holochain" create --in-process-lair --root "$PWD/sandbox" network mem
+            (echo test | ./hc sandbox --piped -H "$PWD/holochain" -f=65464 run 0 > conductor.log 2>&1) &
+            for i in $(seq 1 60); do grep -q "Conductor launched" conductor.log && break; sleep 1; done
+            grep "Conductor launched" conductor.log || { cat conductor.log; exit 1; }
+            export HOLONET_LIVE_ADMIN_URI=ws://localhost:65464 HOLONET_LIVE_HC_BIN=$PWD/hc HOLONET_LIVE_HAPP_PATH=$PWD/oasis.happ
+            export HOLONET_LIVE_CLONE_HAPP_PATH=$PWD/oasis-clone.happ HOLONET_LIVE_MEMPROOFS_HAPP_PATH=$PWD/oasis-memproofs.happ
+            cd - > /dev/null
+            # Left out: conductor start and stop (conductor-download.yml), the generated hApp (needs a Rust build) and the hApps inside the private repositories.
+            filter='FullyQualifiedName~.Live&FullyQualifiedName!~LiveConductorAutoStart&FullyQualifiedName!~LiveGeneratedHapp&FullyQualifiedName!~Live_BundledOasisHapp'
+          else
+            export HOLONET_GENERATE_HAPP_TO=$RUNNER_TEMP/generated HOLONET_GENERATE_HAPP_VERSION=0.7.1
+            filter='FullyQualifiedName!~.Live'
+          fi
+          dotnet test $TESTS --filter "$filter" --logger "trx;LogFileName=tests.trx" --logger "console;verbosity=normal" --collect "XPlat Code Coverage" --results-directory "$results"
+          # A skipped test is not a pass.
+          if grep -q 'outcome="NotExecuted"' "$results/tests.trx"; then echo "Skipped tests:"; grep -o '<UnitTestResult [^>]*outcome="NotExecuted"' "$results/tests.trx" | grep -o 'testName="[^"]*"'; exit 1; fi
+      - if: always()
+        run: tail -n 40 "$RUNNER_TEMP/live/conductor.log" 2>/dev/null || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-${{ github.job }}${{ matrix.holochain }}
+          path: holochain-client-csharp/results
+
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        holochain: ["0.7.1", "0.7.0"]     # both are bundled in the Embedded packages
+    steps: *setup

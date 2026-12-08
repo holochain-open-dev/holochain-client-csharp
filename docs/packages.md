@@ -2,7 +2,7 @@
 
 <!-- Generated from packages.json by `python scripts/holonet_packages.py docs`. Do not edit by hand. -->
 
-HoloNET is 7 libraries, each published as 4 NuGet packages (more for the ones with Linux and macOS conductors), plus a template pack: **77 packages**, all released together at **version 4.6.2**.
+HoloNET is 7 libraries, each published as 4 NuGet packages (more for the ones with Linux and macOS conductors), plus a template pack: **77 packages**, all released together at **version 4.6.3**.
 Every package has the same version, so you never have to work out which versions go together.
 
 ## The libraries
@@ -46,87 +46,98 @@ Add `.Holochain071` or `.Holochain070` after the platform for a single Holochain
 You do not have to use these: with the plain package HoloNET downloads the right conductor the first time ([where the conductor comes from](conductor.md)). Use them when the machine is offline or you want a fixed, tested conductor inside the package.
 A package built for another system is noticed at run time and HoloNET falls back to the conductor on the PATH or the download.
 
+## Which OASIS hApp each package contains
+
+The HoloNET API and HoloNET Manager packages include the OASIS hApp (`oasis.happ`), which the API uses to store data. A hApp is built for one Holochain version:
+
+| Packages | OASIS hApp built for |
+|---|---|
+| API and Manager packages ending in `.Holochain070` | Holochain 0.7.0 |
+| Every other API and Manager package | Holochain 0.7.1 |
+
+To run a package with the 0.7.1 build on a 0.7.0 conductor, use `oasis-holochain-0.7.0.happ` from the [OASIS hApp release](https://github.com/NextGenSoftwareUK/OASIS-Holochain-hApp/releases/tag/holochain-0.7.1-hypernet): with the 0.7.1 build, signals between agents do not arrive on 0.7.0. The other libraries contain no hApp. `verify-packed` checks the SHA-256 of the hApp in every package.
+
 ## All packages
 
 | Package | Version |
 |---|---|
-| [`NextGenSoftware.Holochain.HoloNET.Client`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.Client.Embedded`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.Embedded) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.Client.Embedded.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.Embedded.Holochain071) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.Client.Embedded.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.Embedded.Holochain070) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.Client.Embedded.LinuxX64`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.Embedded.LinuxX64) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.Client.Embedded.LinuxX64.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.Embedded.LinuxX64.Holochain071) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.Client.Embedded.LinuxX64.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.Embedded.LinuxX64.Holochain070) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.Client.Embedded.LinuxArm64`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.Embedded.LinuxArm64) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.Client.Embedded.LinuxArm64.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.Embedded.LinuxArm64.Holochain071) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.Client.Embedded.LinuxArm64.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.Embedded.LinuxArm64.Holochain070) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.Client.Embedded.MacX64`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.Embedded.MacX64) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.Client.Embedded.MacX64.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.Embedded.MacX64.Holochain071) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.Client.Embedded.MacX64.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.Embedded.MacX64.Holochain070) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.Client.Embedded.MacArm64`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.Embedded.MacArm64) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.Client.Embedded.MacArm64.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.Embedded.MacArm64.Holochain071) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.Client.Embedded.MacArm64.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.Embedded.MacArm64.Holochain070) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.ORM`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.ORM) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.ORM.Embedded`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.ORM.Embedded) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.ORM.Embedded.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.ORM.Embedded.Holochain071) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.ORM.Embedded.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.ORM.Embedded.Holochain070) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.ORM.Embedded.LinuxX64`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.ORM.Embedded.LinuxX64) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.ORM.Embedded.LinuxX64.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.ORM.Embedded.LinuxX64.Holochain071) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.ORM.Embedded.LinuxX64.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.ORM.Embedded.LinuxX64.Holochain070) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.ORM.Embedded.LinuxArm64`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.ORM.Embedded.LinuxArm64) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.ORM.Embedded.LinuxArm64.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.ORM.Embedded.LinuxArm64.Holochain071) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.ORM.Embedded.LinuxArm64.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.ORM.Embedded.LinuxArm64.Holochain070) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.ORM.Embedded.MacX64`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.ORM.Embedded.MacX64) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.ORM.Embedded.MacX64.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.ORM.Embedded.MacX64.Holochain071) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.ORM.Embedded.MacX64.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.ORM.Embedded.MacX64.Holochain070) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.ORM.Embedded.MacArm64`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.ORM.Embedded.MacArm64) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.ORM.Embedded.MacArm64.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.ORM.Embedded.MacArm64.Holochain071) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.ORM.Embedded.MacArm64.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.ORM.Embedded.MacArm64.Holochain070) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.HyperNET`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HyperNET) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.Holochain071) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.Holochain070) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.LinuxX64`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.LinuxX64) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.LinuxX64.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.LinuxX64.Holochain071) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.LinuxX64.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.LinuxX64.Holochain070) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.LinuxArm64`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.LinuxArm64) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.LinuxArm64.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.LinuxArm64.Holochain071) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.LinuxArm64.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.LinuxArm64.Holochain070) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.MacX64`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.MacX64) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.MacX64.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.MacX64.Holochain071) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.MacX64.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.MacX64.Holochain070) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.MacArm64`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.MacArm64) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.MacArm64.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.MacArm64.Holochain071) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.MacArm64.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.MacArm64.Holochain070) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.HDK`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HDK) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.HDK.Embedded`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HDK.Embedded) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.HDK.Embedded.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HDK.Embedded.Holochain071) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.HDK.Embedded.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HDK.Embedded.Holochain070) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.Manager`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Manager) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.Manager.Embedded`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Manager.Embedded) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.Manager.Embedded.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Manager.Embedded.Holochain071) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.Manager.Embedded.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Manager.Embedded.Holochain070) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.API`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.API) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.API.Embedded`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.API.Embedded) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.API.Embedded.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.API.Embedded.Holochain071) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.API.Embedded.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.API.Embedded.Holochain070) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.API.Embedded.LinuxX64`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.API.Embedded.LinuxX64) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.API.Embedded.LinuxX64.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.API.Embedded.LinuxX64.Holochain071) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.API.Embedded.LinuxX64.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.API.Embedded.LinuxX64.Holochain070) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.API.Embedded.LinuxArm64`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.API.Embedded.LinuxArm64) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.API.Embedded.LinuxArm64.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.API.Embedded.LinuxArm64.Holochain071) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.API.Embedded.LinuxArm64.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.API.Embedded.LinuxArm64.Holochain070) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.API.Embedded.MacX64`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.API.Embedded.MacX64) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.API.Embedded.MacX64.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.API.Embedded.MacX64.Holochain071) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.API.Embedded.MacX64.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.API.Embedded.MacX64.Holochain070) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.API.Embedded.MacArm64`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.API.Embedded.MacArm64) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.API.Embedded.MacArm64.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.API.Embedded.MacArm64.Holochain071) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.API.Embedded.MacArm64.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.API.Embedded.MacArm64.Holochain070) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.Client.TestHarness`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.TestHarness) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.Client.TestHarness.Embedded`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.TestHarness.Embedded) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.Client.TestHarness.Embedded.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.TestHarness.Embedded.Holochain071) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.Client.TestHarness.Embedded.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.TestHarness.Embedded.Holochain070) | 4.6.2 |
-| [`NextGenSoftware.Holochain.HoloNET.Templates`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Templates) | 4.6.2 |
+| [`NextGenSoftware.Holochain.HoloNET.Client`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.Client.Embedded`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.Embedded) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.Client.Embedded.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.Embedded.Holochain071) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.Client.Embedded.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.Embedded.Holochain070) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.Client.Embedded.LinuxX64`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.Embedded.LinuxX64) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.Client.Embedded.LinuxX64.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.Embedded.LinuxX64.Holochain071) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.Client.Embedded.LinuxX64.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.Embedded.LinuxX64.Holochain070) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.Client.Embedded.LinuxArm64`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.Embedded.LinuxArm64) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.Client.Embedded.LinuxArm64.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.Embedded.LinuxArm64.Holochain071) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.Client.Embedded.LinuxArm64.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.Embedded.LinuxArm64.Holochain070) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.Client.Embedded.MacX64`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.Embedded.MacX64) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.Client.Embedded.MacX64.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.Embedded.MacX64.Holochain071) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.Client.Embedded.MacX64.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.Embedded.MacX64.Holochain070) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.Client.Embedded.MacArm64`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.Embedded.MacArm64) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.Client.Embedded.MacArm64.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.Embedded.MacArm64.Holochain071) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.Client.Embedded.MacArm64.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.Embedded.MacArm64.Holochain070) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.ORM`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.ORM) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.ORM.Embedded`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.ORM.Embedded) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.ORM.Embedded.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.ORM.Embedded.Holochain071) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.ORM.Embedded.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.ORM.Embedded.Holochain070) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.ORM.Embedded.LinuxX64`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.ORM.Embedded.LinuxX64) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.ORM.Embedded.LinuxX64.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.ORM.Embedded.LinuxX64.Holochain071) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.ORM.Embedded.LinuxX64.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.ORM.Embedded.LinuxX64.Holochain070) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.ORM.Embedded.LinuxArm64`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.ORM.Embedded.LinuxArm64) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.ORM.Embedded.LinuxArm64.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.ORM.Embedded.LinuxArm64.Holochain071) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.ORM.Embedded.LinuxArm64.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.ORM.Embedded.LinuxArm64.Holochain070) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.ORM.Embedded.MacX64`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.ORM.Embedded.MacX64) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.ORM.Embedded.MacX64.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.ORM.Embedded.MacX64.Holochain071) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.ORM.Embedded.MacX64.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.ORM.Embedded.MacX64.Holochain070) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.ORM.Embedded.MacArm64`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.ORM.Embedded.MacArm64) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.ORM.Embedded.MacArm64.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.ORM.Embedded.MacArm64.Holochain071) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.ORM.Embedded.MacArm64.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.ORM.Embedded.MacArm64.Holochain070) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.HyperNET`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HyperNET) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.Holochain071) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.Holochain070) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.LinuxX64`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.LinuxX64) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.LinuxX64.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.LinuxX64.Holochain071) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.LinuxX64.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.LinuxX64.Holochain070) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.LinuxArm64`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.LinuxArm64) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.LinuxArm64.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.LinuxArm64.Holochain071) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.LinuxArm64.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.LinuxArm64.Holochain070) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.MacX64`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.MacX64) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.MacX64.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.MacX64.Holochain071) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.MacX64.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.MacX64.Holochain070) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.MacArm64`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.MacArm64) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.MacArm64.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.MacArm64.Holochain071) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.MacArm64.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HyperNET.Embedded.MacArm64.Holochain070) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.HDK`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HDK) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.HDK.Embedded`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HDK.Embedded) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.HDK.Embedded.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HDK.Embedded.Holochain071) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.HDK.Embedded.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.HDK.Embedded.Holochain070) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.Manager`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Manager) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.Manager.Embedded`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Manager.Embedded) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.Manager.Embedded.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Manager.Embedded.Holochain071) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.Manager.Embedded.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Manager.Embedded.Holochain070) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.API`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.API) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.API.Embedded`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.API.Embedded) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.API.Embedded.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.API.Embedded.Holochain071) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.API.Embedded.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.API.Embedded.Holochain070) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.API.Embedded.LinuxX64`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.API.Embedded.LinuxX64) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.API.Embedded.LinuxX64.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.API.Embedded.LinuxX64.Holochain071) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.API.Embedded.LinuxX64.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.API.Embedded.LinuxX64.Holochain070) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.API.Embedded.LinuxArm64`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.API.Embedded.LinuxArm64) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.API.Embedded.LinuxArm64.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.API.Embedded.LinuxArm64.Holochain071) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.API.Embedded.LinuxArm64.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.API.Embedded.LinuxArm64.Holochain070) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.API.Embedded.MacX64`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.API.Embedded.MacX64) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.API.Embedded.MacX64.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.API.Embedded.MacX64.Holochain071) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.API.Embedded.MacX64.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.API.Embedded.MacX64.Holochain070) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.API.Embedded.MacArm64`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.API.Embedded.MacArm64) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.API.Embedded.MacArm64.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.API.Embedded.MacArm64.Holochain071) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.API.Embedded.MacArm64.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.API.Embedded.MacArm64.Holochain070) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.Client.TestHarness`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.TestHarness) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.Client.TestHarness.Embedded`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.TestHarness.Embedded) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.Client.TestHarness.Embedded.Holochain071`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.TestHarness.Embedded.Holochain071) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.Client.TestHarness.Embedded.Holochain070`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Client.TestHarness.Embedded.Holochain070) | 4.6.3 |
+| [`NextGenSoftware.Holochain.HoloNET.Templates`](https://www.nuget.org/packages/NextGenSoftware.Holochain.HoloNET.Templates) | 4.6.3 |
 
 ## Project templates
 
@@ -158,8 +169,9 @@ so a package cannot be forgotten.
 |---|---|
 | `check` | The manifest and the repository agree: every project that makes a package is listed, every variant exists, every version matches, and this page is current. |
 | `pack <folder>` | Builds and packs every package. |
-| `verify-packed <folder>` | Every expected package exists and each depends only on its own variant. |
-| `smoke <folder>` | Installs every package into a fresh app, builds it, runs it, and checks the conductors it bundles. |
+| `verify-packed <folder>` | Every expected package exists, depends only on its own variant, and holds the OASIS hApp built for its Holochain version. |
+| `smoke <folder>` | Installs every library into a fresh app, builds it and runs it. Installs the template pack, creates an app, builds it and uninstalls the pack. |
+| `compat <folder>` | Every target framework of each library still has everything the last published version had. |
 | `verify-nuget` | After publishing: every package is on nuget.org at this version. |
 | `set-version X.Y.Z` | Moves the whole family to a new version. |
 | `docs` | Regenerates this page. |

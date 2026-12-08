@@ -1,6 +1,48 @@
 # Changelog
 
+## v4.6.3 - 2026-12-08 (parallel calls, connecting to a new address, a hApp for each Holochain version)
+
+Fixes for apps that make several calls at once, move a client from one conductor to another, or run Holochain 0.7.0. HoloNET supports Holochain 0.7.1 and 0.7.0, as before. Nothing public was removed or changed, so for most apps upgrading is only a package update.
+
+### Upgrading from 4.6.2
+
+- **Update every HoloNET package to 4.6.3 together.** All HoloNET packages are released at one version and depend on each other at that version.
+- **HoloNET 4.6.3 needs the NextGenSoftware libraries 2.0.5**, which NuGet installs with it. If your project references `NextGenSoftware.WebSocket` (or another NextGenSoftware library) directly, update it to 2.0.5 too. The connection fixes below are split between `NextGenSoftware.WebSocket` and the HoloNET Client, and only work with both.
+- **No code changes are needed.** Every public type and member of 4.6.2 is still there, on every target framework (checked with Microsoft's ApiCompat tool against the published 4.6.2 packages). Classes that derive from the HoloNET clients still compile.
+- **Two things behave differently, both on purpose:**
+  - `ConnectAsync()` with no address now connects to the last address the client used, unless you changed the addresses in `HoloNETDNA` since. It used to always use the `HoloNETDNA` address.
+  - A zome call on a connection the conductor cut now tries to reconnect, as a call on any closed connection does. If the conductor is still down, the error says the connection failed and names the address, where it used to say "Not connected to the Holochain conductor".
+- **If you use Holochain 0.7.0:** use a package ending in `.Holochain070` (or `.Embedded` with `HoloNETDNA.EmbeddedHolochainVersion` set to 0.7.0). If you use the HoloNET API with a 0.7.0 conductor from any other package, install the OASIS hApp built for 0.7.0 yourself (see the last fix below).
+
+### Fixed
+
+- **Calls made at the same time on one client could fail or never finish.** The client kept track of its requests in collections that were not safe to use from several threads, so parallel calls could throw "Operations that change non-concurrent collections must have exclusive access" or lose an answer. Request tracking is now thread-safe, on the app and admin clients.
+- **Connecting a client to a different conductor went back to the first one.** After `DisconnectAsync`, `ConnectAsync` with another address silently used the address of the first connection (fixed in NextGenSoftware.WebSocket 2.0.5). A client that reconnects after a dropped connection now goes back to the address it was using.
+- **`DisconnectAsync` threw if the conductor cut the connection while the client was closing it**, for example because the conductor was being stopped. The client now reports that it is disconnected and can connect again (fixed in NextGenSoftware.WebSocket 2.0.5).
+- **The packages for Holochain 0.7.0 only contained the OASIS hApp built for 0.7.1.** A hApp is built for one Holochain version. On a 0.7.0 conductor, signals between agents, which HyperNET and the API's change notifications use, did not arrive with the 0.7.1 build and do arrive with the 0.7.0 build. The `.Holochain070` packages of the HoloNET API and HoloNET Manager now contain the 0.7.0 build, and the release check fails if any package holds the wrong one. The other API and Manager packages contain the 0.7.1 build (the other libraries contain no hApp). To run those with a 0.7.0 conductor, use `oasis-holochain-0.7.0.happ` from the [OASIS hApp release](https://github.com/NextGenSoftwareUK/OASIS-Holochain-hApp/releases/tag/holochain-0.7.1-hypernet). We checked that 4.6.2 is affected; earlier versions packed the hApp the same way.
+- **New projects from the templates used an older HoloNET.** In the 4.6.2 template pack, 25 templates created projects on HoloNET 4.6.0 and 20 on 4.6.1, because each release only updated the templates that were on the version before it. Every template now creates projects on the version of the template pack (4.6.3), and the release check fails if one does not. If you created a project with the 4.6.2 templates, update its HoloNET packages to 4.6.3.
+- **`DumpNetworkStatsAsync` left `NetworkStats` empty.** Holochain 0.7 puts the figures under `transport_stats`. They are now read from there, on the admin and app clients.
+
+### Docs
+
+- The HyperNET guide now says that a player's network traffic also grows with the number of players in the same zone, not only with how often they send.
+- [Packages](docs/packages.md) now lists which OASIS hApp build each package contains.
+
+### Release notes on NuGet
+
+- The NuGet release notes of the 4.6.2 library packages showed the 4.6.1 changes under a 4.6.2 heading, so they did not say what 4.6.2 changed (its new templates; see v4.6.2 below). From this release, every package's NuGet release notes are this changelog section, and the release check fails if a package's notes differ from it.
+
+### Tested
+
+On the code in this release: the client test suite (1,763 tests) on Windows, the live tests against real conductors on Holochain 0.7.1 (45/45) and 0.7.0 (45/45), the automatic conductor download on Windows, Linux x64 and arm64, and macOS Intel and Apple Silicon, and all 77 packages installed, built and run in new apps, with the template pack installed, used and uninstalled.
+
 ## v4.6.2 - 2026-11-25
+
+**Known issues, found after release (fixed in 4.6.3):**
+
+- The `.Holochain070` packages of the HoloNET API and Manager contain the OASIS hApp built for Holochain 0.7.1, so signals between agents do not arrive on a 0.7.0 conductor (found 7 December 2026).
+- The templates create projects on HoloNET 4.6.0 (25 templates) or 4.6.1 (20 templates), not 4.6.2 (found 8 December 2026).
+- The NuGet release notes of the library packages show the 4.6.1 changes under a 4.6.2 heading.
 
 More `dotnet new` templates: every common .NET app, library and test project type now has a HoloNET template (45 in all), generated from the standard .NET templates by `templates/build_templates.py`.
 

@@ -32,6 +32,10 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         /// </summary>
         [JsonProperty("connections")]
         public List<TransportConnectionStats> Connections { get; set; }
+
+        /// <summary>Read the conductor's JSON. Holochain 0.7 puts these under "transport_stats", next to "blocked_message_counts".</summary>
+        public static DumpNetworkStatsResponse Parse(string json) =>
+            Newtonsoft.Json.Linq.JObject.Parse(json)["transport_stats"]?.ToObject<DumpNetworkStatsResponse>();
     }
 
     /// <summary>
