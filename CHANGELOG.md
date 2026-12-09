@@ -1,5 +1,22 @@
 # Changelog
 
+## v4.6.5 - 2026-12-09 (HyperNET: a network per zone)
+
+Improvements to HyperNET. Nothing else in HoloNET changed. HoloNET supports Holochain 0.7.1 and 0.7.0, as before.
+
+### Upgrading from 4.6.4
+
+- **Update every HoloNET package to 4.6.5 together.** The NextGenSoftware libraries stay at 2.0.5.
+- **No code changes are needed.** Nothing public was removed or changed; the new types are optional.
+
+### HyperNET
+
+- **New: `HyperNETZoneNetworks`.** Each zone can be its own Holochain network: the hApp installed again with the zone as its network seed, under the same agent key. Each agent then only gossips with and stores for its own zone, so its traffic stays the same as the world grows. A zone that was left is closed after `KeepAfterLeaving` (30 s by default).
+- **New: `HyperNETZonedSession`.** Moves between zone networks: `PrepareZoneAsync` opens and joins the next zone ahead of time, `ChangeZoneAsync` switches at once, and for a short handover updates go to both zones so nobody at the border misses any. Opening a zone network for the first time can take tens of seconds on some Holochain networks, so prepare neighbouring zones early (for example while loading).
+- **New: `HyperNETSession.Greet`.** Introduces agents known to be in the zone some other way, such as from the network's agent list.
+- **New: `HoloHashes`.** Builds agent public keys (with their location bytes) from raw keys and from conductor agent infos.
+- **Tests:** new unit tests for zones and hashes.
+
 ## v4.6.4 - 2026-12-08 (HyperNET: verified senders, steadier zones)
 
 Improvements to HyperNET. Nothing else in HoloNET changed. HoloNET supports Holochain 0.7.1 and 0.7.0, as before.
