@@ -8,24 +8,39 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   publish:
     runs-on: windows-latest
+    # Write access only for the last step, which creates the GitHub release. The token is never persisted in .git/config
+    # (persist-credentials: false), so the build and pack steps cannot use it.
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          submodules: recursive
-          token: ${{ secrets.PRIVATE_SUBMODULE_PAT }}
+          persist-credentials: false
+
+      - name: Initialise private submodules
+        # The PAT is used only here, as a one-shot git config on the command line, so it is never written to
+        # .git/config and is not available to the build, pack and push steps below. credential.helper is emptied so the
+        # runner's credential manager does not store the token either.
+        shell: pwsh
+        env:
+          PRIVATE_SUBMODULE_PAT: ${{ secrets.PRIVATE_SUBMODULE_PAT }}
+        run: |
+          git -c credential.helper= -c "url.https://x-access-token:$env:PRIVATE_SUBMODULE_PAT@github.com/.insteadOf=https://github.com/" submodule update --init --recursive
+          if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Checkout NextGenSoftware-Libraries
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: NextGenSoftwareUK/NextGenSoftware-Libraries
           path: NextGenSoftware-Libraries
+          persist-credentials: false
 
       - name: Create Libraries symlink for project references
         shell: pwsh
@@ -37,12 +52,12 @@ jobs:
           Write-Host "Symlink created: ..\NextGenSoftware-Libraries -> $env:GITHUB_WORKSPACE\NextGenSoftware-Libraries"
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           dotnet-version: '10.x'
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
 
@@ -53,6 +68,11 @@ jobs:
 
       - name: Check this version has its release description in CHANGELOG.md
         run: python scripts/release_notes.py check
+
+      - name: Verify the committed Holochain binaries against the SHA-256 manifest
+        # The Windows Embedded packages ship the committed executables and auto-start them, so refuse to pack a changed
+        # binary. The Linux and macOS conductors are downloaded and checked against ConductorHashes.json by fetch_conductors.py.
+        run: python scripts/verify_holochain_binaries.py
 
       - name: Build and pack every package (every library x every variant, plus the templates)
         run: python scripts/holonet_packages.py pack nupkgs
@@ -94,13 +114,15 @@ jobs:
 
       - name: Push all packages to NuGet.org
         shell: pwsh
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
         run: |
           $pushFailed = 0
           Get-ChildItem -Path nupkgs/*.nupkg | ForEach-Object {
             Write-Host "Pushing $($_.Name)..."
             dotnet nuget push $_.FullName `
               --source https://api.nuget.org/v3/index.json `
-              --api-key ${{ secrets.NUGET_API_KEY }} `
+              --api-key $env:NUGET_API_KEY `
               --skip-duplicate
             if ($LASTEXITCODE -ne 0) { $pushFailed++ }
           }
