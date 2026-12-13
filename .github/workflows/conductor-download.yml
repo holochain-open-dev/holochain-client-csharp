@@ -19,6 +19,9 @@ on:
       - 'packages.json'
       - '.github/workflows/conductor-download.yml'
 
+permissions:
+  contents: read
+
 jobs:
   smoke:
     strategy:
@@ -31,20 +34,26 @@ jobs:
       - name: Allow long paths (Windows)
         if: runner.os == 'Windows'
         run: git config --system core.longpaths true
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           path: holochain-client-csharp
-      - uses: actions/checkout@v4
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: NextGenSoftwareUK/NextGenSoftware-Libraries
           path: NextGenSoftware-Libraries
-      - uses: actions/setup-dotnet@v4
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           dotnet-version: 10.0.x
       - name: Download, start and connect
         working-directory: holochain-client-csharp
         shell: bash
-        run: dotnet run --project tools/ConductorDownloadSmoke -c Release -- "${{ github.event.inputs.holochain_version || '0.7.1' }}"
+        env:
+          HOLOCHAIN_VERSION: ${{ inputs.holochain_version || '0.7.1' }}
+        run: |
+          [[ "$HOLOCHAIN_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "holochain_version must look like 0.7.1"; exit 1; }
+          dotnet run --project tools/ConductorDownloadSmoke -c Release -- "$HOLOCHAIN_VERSION"
 
   # The offline Embedded packages for Linux and macOS: pack one on the machine it is for, install it from a local folder and start + connect to the conductor it carries,
   # with AutoDownloadConductor off (nothing is downloaded) and no holochain on the PATH.
@@ -64,14 +73,16 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           path: holochain-client-csharp
-      - uses: actions/checkout@v4
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: NextGenSoftwareUK/NextGenSoftware-Libraries
           path: NextGenSoftware-Libraries
-      - uses: actions/setup-dotnet@v4
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           dotnet-version: 10.0.x
       - name: Pack the package for this computer
