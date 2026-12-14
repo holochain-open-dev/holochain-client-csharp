@@ -12,6 +12,8 @@ namespace HoloNETSandbox
         private int _users;
         private long _lastUsed;
         private volatile string _state = "stopped";
+        private volatile bool _waking;
+        private volatile string _lastError;
 
         /// <param name="idle">How long without use before it stops. Null: it never stops for that reason.</param>
         public OnDemand(Func<Task> start, Func<Task> stop, Func<bool> isAlive, TimeSpan? idle, TimeProvider time = null)
@@ -21,6 +23,32 @@ namespace HoloNETSandbox
 
         /// <summary>"stopped", "starting", "running" or "stopping".</summary>
         public string State => _state;
+
+        /// <summary>
+        /// What a visitor is told, without waiting for anything: "asleep" (nothing running), "waking" (a wake was asked for and the start has not begun),
+        /// "starting" (the conductor is starting), "ready", or "error" (the latest start failed, with its message).
+        /// </summary>
+        public (string State, string Message) Status()
+        {
+            string state = _state;
+            if (state == "running") return ("ready", null);
+            if (state == "starting") return ("starting", null);
+            if (_waking) return ("waking", null);
+            return _lastError != null ? ("error", _lastError) : ("asleep", null);
+        }
+
+        /// <summary>Asks for a start and returns at once. The start runs in the background and its result shows in <see cref="Status"/>.</summary>
+        public void Wake()
+        {
+            if (_state is "running" or "starting" || _waking) return;
+            _waking = true;
+            _ = Task.Run(async () =>
+            {
+                try { (await UseAsync()).Dispose(); }
+                catch (Exception) { }      // StartNowAsync has already logged it and recorded it for Status
+                finally { _waking = false; }
+            });
+        }
 
         /// <summary>How long the latest start took, or null before the first one.</summary>
         public double? LastStartSeconds { get; private set; }
@@ -70,9 +98,16 @@ namespace HoloNETSandbox
         private async Task StartNowAsync()
         {
             long began = _time.GetTimestamp();
+            _lastError = null;
             _state = "starting";
             try { await _start(); }
-            catch { await StopNowAsync(); throw; }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine("The sandbox's conductor did not start: " + ex.Message);
+                _lastError = "The sandbox's conductor did not start. Try again.";
+                await StopNowAsync();
+                throw;
+            }
             LastStartSeconds = Math.Round(_time.GetElapsedTime(began).TotalSeconds, 1);
             _state = "running";
             Console.WriteLine($"The sandbox's conductor started in {LastStartSeconds} s.");

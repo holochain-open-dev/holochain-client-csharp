@@ -35,6 +35,7 @@ They are temporary: when the sandbox stops, everything in them, the board includ
 
 No conductor, relay or Holochain agent runs until a visitor does something that needs one. Opening the page or asking for the status does not start it. After 10 minutes without use everything is stopped and
 its memory is given back; the next action starts a fresh, empty one. An open page, status requests and the service's own checks are not use; a running demo is. The page shows how long a start has taken so far and how long the last one took.
+`GET holonet/status` never waits for a start: it answers at once with `state` `asleep`, `waking`, `starting`, `ready` or `error` (with a `message`), and `?wake=true` starts the conductor in the background. The page polls it every 1.5 s while it is not ready.
 
 Standalone, the service does this itself (`OnDemand.cs`). With WEB4, WEB4 starts and stops both this service and the conductor.
 

@@ -111,15 +111,17 @@ if (gatewayToken == null)
     }).RequireRateLimiting("demo");
 
 var api = app.MapGroup("/api/sandbox/holonet").RequireRateLimiting("api");
-// Asking does not start the conductor or keep it running.
-api.MapGet("/status", async () =>
+// Asking never waits for the conductor and does not keep it running. Only ?wake=true starts it, in the background, so the page can show the stages meanwhile.
+api.MapGet("/status", async (bool? wake) =>
 {
-    string state = power.State, message = null;
-    if (state == "running")
-        try { await sandbox.PingAsync(); }
-        catch (SandboxException ex) when (power.State == "running") { (state, message) = ("failing", ex.Message); }
-        catch (SandboxException) { state = power.State; }       // it stopped while we asked
-    return Ok(new { ready = state == "running", state, message, expectedSeconds = power.LastStartSeconds });
+    if (wake == true) power.Wake();
+    var (state, message) = power.Status();
+    if (state == "ready")
+        try { await sandbox.PingAsync().WaitAsync(TimeSpan.FromSeconds(3)); }
+        catch (Exception ex) when (ex is SandboxException or TimeoutException && power.State == "running")
+        { (state, message) = ("error", ex is SandboxException ? ex.Message : "The conductor did not answer in time."); }
+        catch (Exception) { (state, message) = power.Status(); }       // it stopped while we asked
+    return Ok(new { ready = state == "ready", state, message, expectedSeconds = power.LastStartSeconds });
 });
 // A block body: as a single expression this lambda would also fit RequestDelegate, which throws the answer away.
 api.MapGet("/data", async (HttpContext c) => { return Ok(await sandbox.ListAsync(Visitor(c))); });
