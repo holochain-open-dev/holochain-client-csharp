@@ -233,6 +233,9 @@ double? roundTrip = await session.PingAsync(bob);</pre>
   function wait(ms) { return new Promise(function (done) { setTimeout(done, ms); }); }
 
   var ACTION_MS = 90000, STATUS_MS = 8000;      // how long to wait for an action, or for one look at the status (which is asked again every 1.5 s)
+  // WEB4 mode still names its states stopped and running; read them as asleep and ready.
+  function sameStates(st) { if (st && st.state === 'stopped') st.state = 'asleep'; if (st && st.state === 'running') st.state = 'ready'; return st; }
+
   async function request(m, method, path, body, timeoutMs) {
     if (!m.base) throw new Error('The standalone sandbox is not hosted yet.');
     var headers = {}, res, data = null, limit = timeoutMs || ACTION_MS, ctl = new AbortController(), timer = setTimeout(function () { ctl.abort(); }, limit);
@@ -318,7 +321,7 @@ double? roundTrip = await session.PingAsync(bob);</pre>
     while (waiting) {
       await Promise.race([answer.catch(function () {}), wait(1500)]);
       if (!waiting) break;
-      var st = await request(m, 'GET', 'holonet/status', null, STATUS_MS).catch(function () { return null; });      // null: the service itself is not answering yet
+      var st = await request(m, 'GET', 'holonet/status', null, STATUS_MS).then(sameStates).catch(function () { return null; });      // null: the service itself is not answering yet
       if (waiting && m === mode && !(st && st.ready)) { shown = true; waitOn(stage(st)); }
     }
     if (shown) waitOff(ok);
@@ -329,7 +332,7 @@ double? roundTrip = await session.PingAsync(bob);</pre>
   async function reach(m) {
     var shown = false;
     for (var began = Date.now(); ; await wait(1500)) {
-      try { var st = await request(m, 'GET', 'holonet/status', null, STATUS_MS); if (shown) waitOff(st.ready); return st; }
+      try { var st = await request(m, 'GET', 'holonet/status', null, STATUS_MS).then(sameStates); if (shown) waitOff(st.ready); return st; }
       catch (e) {
         if (!m.base || LOCAL.test(m.base) || (e.status && [502, 503, 504].indexOf(e.status) < 0) || Date.now() - began > 120000) { if (shown) waitOff(false); throw e; }
         if (m === mode) { shown = true; waitOn(stage(null)); }
@@ -343,7 +346,7 @@ double? roundTrip = await session.PingAsync(bob);</pre>
       // Someone else's start may be under way: follow it, asking every 1.5 s, until it is ready or has failed.
       while (m === mode && (st.state === 'starting' || st.state === 'waking') && Date.now() - began < 300000) {
         followed = true; waitOn(stage(st)); await wait(1500);
-        var next = await request(m, 'GET', 'holonet/status', null, STATUS_MS).catch(function () { return null; });
+        var next = await request(m, 'GET', 'holonet/status', null, STATUS_MS).then(sameStates).catch(function () { return null; });
         if (next) st = next; else waitOn(stage(null));
       }
       if (followed) waitOff(st.ready);
