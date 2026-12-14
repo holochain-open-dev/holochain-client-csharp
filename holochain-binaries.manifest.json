@@ -1,0 +1,78 @@
+{
+  "description": "SHA-256 manifest of every native binary committed to this repository. The hc/holochain executables are bundled into the .Embedded NuGet packages, which auto-start them. scripts/verify_holochain_binaries.py checks every committed native binary against this file in CI and again right before the packages are packed. To change a binary: replace the file with the official upstream release asset, update sha256, upstreamAsset and upstreamUrl here in the same commit, and have a second person confirm the hash against the digest GitHub shows on the upstream release page.",
+  "provenance": "Each hc/holochain executable is byte-for-byte the official Windows asset (upstreamAsset) of the upstream Holochain GitHub release named by upstreamTag: its SHA-256 equals the asset digest GitHub publishes on that release (checked 2026-12-13). upstreamCommit is the commit the upstream tag points to.",
+  "binaries": [
+    {
+      "path": "NextGenSoftware.Holochain.HoloNET.Client/Resources/holochain.exe",
+      "tool": "holochain",
+      "version": "0.7.1",
+      "sha256": "59261119a3ad3e51cd33d996be3110d39a5c4d1cc7c34c173a28efec137bb5b1",
+      "upstreamTag": "holochain-0.7.1",
+      "upstreamCommit": "fdaa678786cd5618c36a7290aad69a5f1511d8a9",
+      "upstreamAsset": "holochain-x86_64-pc-windows-msvc.exe",
+      "upstreamRelease": "https://github.com/holochain/holochain/releases/tag/holochain-0.7.1",
+      "upstreamUrl": "https://github.com/holochain/holochain/releases/download/holochain-0.7.1/holochain-x86_64-pc-windows-msvc.exe"
+    },
+    {
+      "path": "NextGenSoftware.Holochain.HoloNET.Client/Resources/hc.exe",
+      "tool": "hc",
+      "version": "0.7.1",
+      "sha256": "7b00c9515e9de6af0f5ba0f2ae5b37f27090169de5fa42af0184913129873c42",
+      "upstreamTag": "holochain-0.7.1",
+      "upstreamCommit": "fdaa678786cd5618c36a7290aad69a5f1511d8a9",
+      "upstreamAsset": "hc-x86_64-pc-windows-msvc.exe",
+      "upstreamRelease": "https://github.com/holochain/holochain/releases/tag/holochain-0.7.1",
+      "upstreamUrl": "https://github.com/holochain/holochain/releases/download/holochain-0.7.1/hc-x86_64-pc-windows-msvc.exe"
+    },
+    {
+      "path": "NextGenSoftware.Holochain.HoloNET.Client/Resources/holochain-0.7.0.exe",
+      "tool": "holochain",
+      "version": "0.7.0",
+      "sha256": "5d9bd8cf28c45645158d56198cfec38d04ac4cf620ba89ca37db2f7c46d7b3d2",
+      "upstreamTag": "holochain-0.7.0",
+      "upstreamCommit": "84cdce7d4df17b95189324d5cecc3f1bfd5db30f",
+      "upstreamAsset": "holochain-x86_64-pc-windows-msvc.exe",
+      "upstreamRelease": "https://github.com/holochain/holochain/releases/tag/holochain-0.7.0",
+      "upstreamUrl": "https://github.com/holochain/holochain/releases/download/holochain-0.7.0/holochain-x86_64-pc-windows-msvc.exe"
+    },
+    {
+      "path": "NextGenSoftware.Holochain.HoloNET.Client/Resources/hc-0.7.0.exe",
+      "tool": "hc",
+      "version": "0.7.0",
+      "sha256": "643ed26e84a7ae72a454bd78b9427b50883fb1306406ba7b5fa4857c61c6b322",
+      "upstreamTag": "holochain-0.7.0",
+      "upstreamCommit": "84cdce7d4df17b95189324d5cecc3f1bfd5db30f",
+      "upstreamAsset": "hc-x86_64-pc-windows-msvc.exe",
+      "upstreamRelease": "https://github.com/holochain/holochain/releases/tag/holochain-0.7.0",
+      "upstreamUrl": "https://github.com/holochain/holochain/releases/download/holochain-0.7.0/hc-x86_64-pc-windows-msvc.exe"
+    },
+    {
+      "path": "Archived/NextGenSoftware.Holochain.HoloNET.Templates.MAUI/Resources/Raw/holochain.exe",
+      "tool": "holochain",
+      "version": "0.7.0",
+      "sha256": "5d9bd8cf28c45645158d56198cfec38d04ac4cf620ba89ca37db2f7c46d7b3d2",
+      "upstreamTag": "holochain-0.7.0",
+      "upstreamCommit": "84cdce7d4df17b95189324d5cecc3f1bfd5db30f",
+      "upstreamAsset": "holochain-x86_64-pc-windows-msvc.exe",
+      "upstreamRelease": "https://github.com/holochain/holochain/releases/tag/holochain-0.7.0",
+      "upstreamUrl": "https://github.com/holochain/holochain/releases/download/holochain-0.7.0/holochain-x86_64-pc-windows-msvc.exe"
+    },
+    {
+      "path": "Archived/UnoApp/UnoApp.Mobile/Android/Resources/holochain.exe",
+      "tool": "holochain",
+      "version": "0.7.0",
+      "sha256": "5d9bd8cf28c45645158d56198cfec38d04ac4cf620ba89ca37db2f7c46d7b3d2",
+      "upstreamTag": "holochain-0.7.0",
+      "upstreamCommit": "84cdce7d4df17b95189324d5cecc3f1bfd5db30f",
+      "upstreamAsset": "holochain-x86_64-pc-windows-msvc.exe",
+      "upstreamRelease": "https://github.com/holochain/holochain/releases/tag/holochain-0.7.0",
+      "upstreamUrl": "https://github.com/holochain/holochain/releases/download/holochain-0.7.0/holochain-x86_64-pc-windows-msvc.exe"
+    },
+    {
+      "path": "NextGenSoftware.Holochain.HoloNET.Client/holochain_serialisation_wrapper.dll",
+      "tool": "holochain_serialisation_wrapper",
+      "sha256": "3ada734a67acdcce3188dcc6651f7a1fc181beb1edc21af1c5435843e4724fb3",
+      "note": "Not referenced by any project and not packed into any package. Source and build are not recorded (added before 2024-09-27). Hashed so it cannot change unnoticed; delete it if it is not needed."
+    }
+  ]
+}
