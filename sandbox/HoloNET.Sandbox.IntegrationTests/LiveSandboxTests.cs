@@ -232,17 +232,17 @@ public class OnDemandConductorTests : IClassFixture<SleepySandboxHost>
     public async Task StartsOnFirstUseStopsWhenIdleAndStartsAgain()
     {
         using var a = _host.Client(Guid.NewGuid().ToString("N")); using var b = _host.Client(Guid.NewGuid().ToString("N"));
-        Assert.Equal("stopped", await State(a));
+        Assert.Equal("asleep", await State(a));
         Assert.Empty(Running());                                     // asking for the status started nothing
 
         for (int cycle = 1; cycle <= 3; cycle++)
         {
             await Task.WhenAll(Save(a, "a" + cycle), Save(b, "b" + cycle));
-            Assert.Equal("running", await State(a));
+            Assert.Equal("ready", await State(a));
             Assert.Equal(2, Running().Length);                       // one conductor and one relay, though two visitors arrived together
 
             var end = DateTime.UtcNow.AddSeconds(60);
-            while (await State(a) != "stopped") { Assert.True(DateTime.UtcNow < end, "It did not stop."); await Task.Delay(500); }     // asking does not keep it running
+            while (await State(a) != "asleep") { Assert.True(DateTime.UtcNow < end, "It did not stop."); await Task.Delay(500); }     // asking does not keep it running
             Assert.Empty(Running());
         }
 

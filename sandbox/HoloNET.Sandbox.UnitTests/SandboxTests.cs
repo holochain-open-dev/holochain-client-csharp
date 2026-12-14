@@ -241,6 +241,79 @@ public class OnDemandTests
         Assert.Equal(("stopped", 2), (power.State, _stops));
     }
 
+    private static async Task<(string State, string Message)> UntilAsync(OnDemand power, string state)
+    {
+        for (int i = 0; i < 500 && power.Status().State != state; i++) await Task.Delay(10);
+        return power.Status();
+    }
+
+    [Fact]
+    public void ReportsAsleepBeforeAnythingHasRun()
+    {
+        var power = Create(TimeSpan.FromMinutes(10));
+        Assert.Equal(("asleep", null), power.Status());
+    }
+
+    [Fact]
+    public async Task ReportsStartingAtOnceWhileTheConductorStartsAndNeverWaitsForIt()
+    {
+        var power = Create(TimeSpan.FromMinutes(10));
+        _starting = new();
+        var visitor = power.UseAsync();
+        var asked = Task.Run(power.Status);
+        Assert.Same(asked, await Task.WhenAny(asked, Task.Delay(TimeSpan.FromSeconds(5))));      // it did not wait for the start
+        Assert.Equal(("starting", null), await asked);
+        Assert.False(visitor.IsCompleted);
+        _starting.SetResult();
+        using var lease = await visitor;
+        Assert.Equal(("ready", null), power.Status());
+    }
+
+    [Fact]
+    public async Task WakeReturnsAtOnceAndTheStatusFollowsTheStartToReady()
+    {
+        var power = Create(TimeSpan.FromMinutes(10));
+        _starting = new();
+        var woken = Task.Run(power.Wake);
+        Assert.Same(woken, await Task.WhenAny(woken, Task.Delay(TimeSpan.FromSeconds(5))));      // it did not wait for the start
+        power.Wake();      // asking again does not start a second one
+        Assert.Equal("starting", (await UntilAsync(power, "starting")).State);
+        _starting.SetResult();
+        Assert.Equal(("ready", null), await UntilAsync(power, "ready"));
+        Assert.Equal(1, _starts);
+    }
+
+    [Fact]
+    public async Task ReportsWakingWhileAWakeWaitsBehindAStop()
+    {
+        var power = Create(TimeSpan.Zero);
+        (await power.UseAsync()).Dispose();
+        _stopping = new();
+        var sweep = power.SweepAsync();
+        Assert.Equal(("asleep", null), power.Status());      // it is shutting down: nothing is serving
+        power.Wake();
+        Assert.Equal(("waking", null), power.Status());
+        _stopping.SetResult();
+        await sweep;
+        Assert.Equal(("ready", null), await UntilAsync(power, "ready"));
+        Assert.Equal(2, _starts);
+    }
+
+    [Fact]
+    public async Task ReportsAnErrorWithItsMessageWhenTheStartFailsAndClearsItOnTheNextGoodStart()
+    {
+        bool fail = true;
+        var power = new OnDemand(() => fail ? throw new InvalidOperationException("secret detail") : Task.CompletedTask, () => Task.CompletedTask, () => true, TimeSpan.Zero, _clock);
+        power.Wake();
+        var error = await UntilAsync(power, "error");
+        Assert.Equal("error", error.State);
+        Assert.Equal("The sandbox's conductor did not start. Try again.", error.Message);      // not the exception's own text
+        Assert.Equal(error, power.Status());      // it stays until the next start
+        fail = false;
+        power.Wake();
+        Assert.Equal(("ready", null), await UntilAsync(power, "ready"));
+    }
+
     [Fact]
     public async Task AFailedStartIsClearedAwayAndTriedAgain()
     {
