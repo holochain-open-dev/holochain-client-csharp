@@ -1,5 +1,20 @@
 # Changelog
 
+## v4.6.6 - 2026-12-14 (HyperNET: tested end to end)
+
+Improvements to HyperNET. Nothing else in HoloNET changed. HoloNET supports Holochain 0.7.1 and 0.7.0, as before.
+
+### Upgrading from 4.6.5
+
+- **Update every HoloNET package to 4.6.6 together.** The NextGenSoftware libraries stay at 2.0.5.
+- **No code changes are needed.** Nothing public was removed or changed.
+
+### HyperNET
+
+- **Tests:** HyperNET now has unit tests, integration tests and a test harness. The integration tests and the harness run real Holochain 0.7.1 conductors, with a network per zone: agents find each other, message each other and move between zones. A CI workflow runs all three.
+- **Fixed: leaving a zone.** If the leave call fails or times out, `HyperNETSession.LeaveAsync` now reports it and still lets go of the session, instead of throwing and leaving the session half closed. `HyperNETZonedSession` closes every zone network it opened even when one leave fails.
+- **Fixed: restoring the netstandard2.1 target.** When the HoloNET ORM source is not checked out next to HyperNET, the ORM package it references is now pinned to a published 4.6.x version, so the package restores.
+
 ## v4.6.5 - 2026-12-09 (HyperNET: a network per zone)
 
 Improvements to HyperNET. Nothing else in HoloNET changed. HoloNET supports Holochain 0.7.1 and 0.7.0, as before.
