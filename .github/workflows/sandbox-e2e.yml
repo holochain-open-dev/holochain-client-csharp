@@ -1,0 +1,47 @@
+name: Sandbox E2E
+
+# Drives every action of the HoloNET sandbox page in a real browser against the real dev backends
+# (the dev sandbox service for Standalone mode, dev WEB4 for With WEB4 mode). Test mode only: throwaway visitors the sandbox creates itself.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'sandbox/HoloNET.Sandbox/**'
+      - 'sandbox/HoloNET.Sandbox.E2E/**'
+      - '.github/workflows/sandbox-e2e.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sandbox-e2e          # one run at a time: the sandbox rate limits are per address
+  cancel-in-progress: false
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: sandbox/HoloNET.Sandbox.E2E
+    env:
+      SANDBOX_URL: https://holonet-sandbox-dev.up.railway.app
+      SANDBOX_WEB4_URL: https://dev.api.web4.oasisomniverse.one
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: sandbox/HoloNET.Sandbox.E2E/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sandbox-e2e-failure
+          path: |
+            sandbox/HoloNET.Sandbox.E2E/test-results
+            sandbox/HoloNET.Sandbox.E2E/playwright-report
+          retention-days: 30
