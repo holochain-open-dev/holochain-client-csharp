@@ -202,7 +202,9 @@ for (const mode of ['standalone', 'web4'] as ModeId[]) {
     });
 
     test(label('Retry: a failed board Refresh shows Retry, and Retry loads the board'), async () => {
-      await page.locator('#tab-board').click();
+      // Opening the tab makes the page read the board itself. Let that read finish first, or it can answer after the failure below and clear it.
+      const opened = page.waitForResponse(r => /\/holonet\/board$/.test(r.url()) && r.request().method() === 'GET');
+      await page.locator('#tab-board').click(); await opened;
       await failFirst(page, /\/holonet\/board$/, 'GET');
       await page.locator('#board-refresh').click();
       await expect(page.locator('#board-err')).toContainText('Cannot reach the sandbox');

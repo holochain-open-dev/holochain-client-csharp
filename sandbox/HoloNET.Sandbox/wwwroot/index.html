@@ -27,7 +27,7 @@ code,pre,input,textarea,select,button{font-family:'Share Tech Mono',monospace}
 button,input,select,textarea{font-size:var(--font-ui);line-height:var(--line)}
 .nav{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:var(--space-24);padding:var(--space-8) var(--space-24);min-height:60px;background:rgba(3,7,20,.94);border-bottom:1px solid var(--border);flex-wrap:wrap}
 .brand{display:inline-flex;align-items:center;min-height:var(--target);font-family:'Orbitron',sans-serif;font-weight:700;letter-spacing:.12em;color:var(--cyan);text-decoration:none;font-size:var(--font-ui)}
-.nav .links{display:flex;gap:var(--space-8);margin-left:auto;flex-wrap:wrap}
+.nav .links{display:flex;gap:var(--space-8);flex:1;justify-content:flex-end;flex-wrap:wrap}
 .nav .links a{display:inline-flex;align-items:center;min-height:var(--target);padding:0 var(--space-12);font-family:'Share Tech Mono',monospace;font-size:var(--font-ui);letter-spacing:.1em;text-decoration:none;color:#a8bfd8;text-transform:uppercase}
 .nav .links a:hover{color:var(--cyan)}
 .linkbtn{display:inline-flex;align-items:center;min-height:var(--target);padding:var(--space-12) var(--space-16);border:1px solid var(--border);border-radius:6px;text-decoration:none;font-size:var(--font-ui)}
@@ -82,7 +82,7 @@ footer{border-top:1px solid var(--border);padding:var(--space-24);text-align:cen
 footer p{margin-bottom:var(--space-8)}
 #zone{width:100%;max-width:420px;aspect-ratio:1;background:var(--bg-card2);border:1px solid var(--border);border-radius:6px;display:block}
 #zone text.hint{fill:var(--text-dim)}
-#zone text{font-family:'Share Tech Mono',monospace;font-size:4px;fill:var(--heading)}
+#zone text{font-family:'Share Tech Mono',monospace;font-size:var(--zfs,4px);fill:var(--heading)}      /* --zfs keeps the map's text 16 px on screen at any width (set by fitZone) */
 .live{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:var(--space-24);align-items:start;margin-top:var(--space-12)}
 #hn-log{height:260px;margin-top:var(--space-12)}
 /* appearance:none, because the browser's own select ignores line-height */
@@ -189,7 +189,7 @@ await HoloNETAPI.DeleteDataAsync("greeting");</pre>
     <div class="err" id="hn-err" role="alert"></div>
     <p class="note" id="hn-state" role="status">Not started.</p>
     <div class="live">
-      <svg id="zone" viewBox="0 0 100 100" role="img" aria-label="The zone, as Alice's client sees it"><text class="hint" x="50" y="47" text-anchor="middle">Players appear here</text><text class="hint" x="50" y="53" text-anchor="middle">once a run starts.</text></svg>
+      <svg id="zone" viewBox="0 0 100 100" role="img" aria-label="The zone, as Alice's client sees it"><text class="hint" x="50" y="45" text-anchor="middle">Players appear here</text><text class="hint" x="50" y="55" text-anchor="middle">once a run starts.</text></svg>
       <div>
         <table><thead><tr><th>Measured in this run</th><th>Median</th><th>95%</th><th>Slowest</th><th>Samples</th></tr></thead><tbody id="hn-figures"></tbody></table>
         <p class="note" id="hn-messages"></p>
@@ -516,12 +516,15 @@ double? roundTrip = await session.PingAsync(bob);</pre>
 
   // ---- HyperNET ----
   var colours = ['#3b82f6', '#f0a500', '#34d399', '#f87171', '#8b5cf6', '#22d3ee'], NS = 'http://www.w3.org/2000/svg', dots = {}, names = [];
+  // The map is drawn in a 100x100 box that is scaled to the screen, so its text size is set from the width it is shown at: always 16 px on screen.
+  function fitZone() { var w = $('zone').getBoundingClientRect().width; if (w > 0) $('zone').style.setProperty('--zfs', (16.5 * 100 / w).toFixed(2) + 'px'); }
+  new ResizeObserver(fitZone).observe($('zone')); fitZone();
   function draw(name, x, y) {
     var g = dots[name];
     if (!g) {
       g = dots[name] = document.createElementNS(NS, 'g');
       var c = document.createElementNS(NS, 'circle'), t = document.createElementNS(NS, 'text');
-      c.setAttribute('r', 2.2); c.setAttribute('fill', colours[names.indexOf(name) % colours.length]); t.setAttribute('x', 3.4); t.setAttribute('y', 1.4); t.textContent = name;
+      c.setAttribute('r', 2.2); c.setAttribute('fill', colours[names.indexOf(name) % colours.length]); t.setAttribute('x', 3.4); t.setAttribute('y', 0); t.setAttribute('dy', '0.35em'); t.textContent = name;
       g.appendChild(c); g.appendChild(t); $('zone').appendChild(g);
     }
     g.setAttribute('transform', 'translate(' + x + ' ' + y + ')');
