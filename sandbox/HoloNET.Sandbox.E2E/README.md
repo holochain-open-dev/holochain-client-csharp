@@ -13,6 +13,10 @@ The conductor sleeps after 10 idle minutes; the first test wakes it (about 16 s)
 
 Every action on every screen, end to end, with busy states, Retry and the backend read back. Chromium, desktop 1440x900.
 
+## Stage 3: three sizes
+
+Every test and every screen runs on Chromium at three sizes, as the Playwright projects `chromium-desktop` (1440x900), `chromium-tablet` (iPad gen 7, 810x1080, touch) and `chromium-phone` (Pixel 7, 412x915, touch). Tablet and phone render one device pixel per CSS pixel to keep baselines small. All the machine checks below apply at every size; a fault is fixed in the page. The project name is in the baseline file name. Firefox and WebKit are stage 4.
+
 ## Stage 2: general UI and UX (`ui.spec.ts`)
 
 Every screen and state in `tests/e2e/screens.json` (the inventory), in both modes. On each screen a machine checks (`audit.ts`) and the test fails on:
@@ -30,5 +34,5 @@ Areas the backend fills differently on each run (demo output, figures, times, ot
 To approve changed screens: run the workflow **Sandbox E2E** by hand with *approve* ticked. It re-takes the baselines on the CI runner and builds the gallery; download the `approved-ui` artifact and commit its files
 (`tests/e2e/__screenshots__/*-linux.png` and `tests/e2e/gallery/index.html`). Locally, `npx playwright test ui.spec --update-snapshots` then `npm run gallery -- win32` shows the same thing.
 
-The review gallery is one self-contained page, `tests/e2e/gallery/index.html`, with every screen labelled by screen, mode and size. It is overwritten by each approved run (git history keeps the earlier ones).
+The review gallery is one self-contained page, `tests/e2e/gallery/index.html`, with every screen labelled by screen, mode and size, with filters for mode and size. It is overwritten by each approved run (git history keeps the earlier ones).
 Failure traces, videos and screenshots go to `test-results/` and are uploaded by CI only on failure, for 30 days; they are never committed.

@@ -4,7 +4,7 @@ import { auditScreen } from './audit';
 import { expectedKeys, screenKey, SCREENS } from './screens';
 import { existsSync } from 'node:fs';
 
-// Stage 2 of the UI test standard: every screen and state of the page, on Chromium at desktop size, against the real dev backends.
+// Stages 2 and 3 of the UI test standard: every screen and state of the page, on Chromium at desktop, tablet and phone size, against the real dev backends.
 // Each screen is audited by a machine (layout, spacing, type, touch targets, busy markers, axe) and compared with its approved baseline.
 
 /** A request the page makes is held until `release()`, so a busy state can be looked at for as long as it takes, then passed to the real backend. */
@@ -23,6 +23,7 @@ async function expectBusy(page: Page, button: string, text: RegExp) {
 }
 
 async function shot(page: Page, mode: ModeId, id: string) {
+  const size = test.info().project.name;      // chromium-desktop, chromium-tablet or chromium-phone
   const def = SCREENS.find(s => s.id === id && s.modes.includes(mode));
   expect(def, `${mode}/${id} is in the inventory`).toBeTruthy();
   await page.evaluate(() => (document as any).fonts.ready);
@@ -31,7 +32,7 @@ async function shot(page: Page, mode: ModeId, id: string) {
   await page.waitForTimeout(250);
   await auditScreen(page, `${mode}/${id}`);
   // The picture for the review gallery is the real screen, with nothing masked.
-  await page.screenshot({ path: `.gallery-shots/${screenKey(mode, id)}.png`, fullPage: true, animations: 'disabled', caret: 'hide' });
+  await page.screenshot({ path: `.gallery-shots/${screenKey(mode, id)}-${size}.png`, fullPage: true, animations: 'disabled', caret: 'hide' });
   await expect.soft(page).toHaveScreenshot(`${screenKey(mode, id)}.png`, {
     fullPage: true, animations: 'disabled', caret: 'hide', maxDiffPixelRatio: 0.01,
     stylePath: /^start-(waking|conductor)/.test(id) ? undefined : /^compare-(running|done)/.test(id) ? ['tests/e2e/hide-wait.css', 'tests/e2e/fix-compare.css'] : /^hypernet-(running|finished)/.test(id) ? ['tests/e2e/hide-wait.css', 'tests/e2e/fix-hypernet.css'] : 'tests/e2e/hide-wait.css',      // the screens about the wait panel are stubbed, so they keep it
@@ -134,13 +135,14 @@ for (const mode of ['web4', 'standalone'] as ModeId[]) {
     test('Shared board: posting, a message on the board, a failed refresh', async () => {
       await page.locator('#tab-board').click();
       const gate = await hold(page, /\/holonet\/board$/, 'POST');
-      await page.locator('#board-name').fill('Stage 2'); await page.locator('#board-text').fill('A message from the UI run ' + stamp());
+      const posted = 'A message from the UI run ' + stamp();      // the wait below is for this very message, not for one an earlier run left on the shared board
+      await page.locator('#board-name').fill('Stage 2'); await page.locator('#board-text').fill(posted);
       await page.locator('#board-form button[type=submit]').click();
       await expectBusy(page, '#board-form button[type=submit]', /Posting\.\.\./);
       await expect.poll(gate.held).toBe(true);
       await shot(page, mode, 'board-posting');
       await gate.release();
-      await expect(page.locator('#board-list .msg', { hasText: 'A message from the UI run' }).first()).toBeVisible();
+      await expect(page.locator('#board-list .msg', { hasText: posted }).first()).toBeVisible();
       await shot(page, mode, 'board-with-message');
       // The network is down for every board read until Retry, so a read the page starts on its own cannot clear the error while it is looked at.
       let down = true;
@@ -244,8 +246,9 @@ test.describe('UI: compare and your own sandbox', () => {
     await context.close();
   });
 
-  test('Every screen in the inventory has its approved baseline and its picture for the gallery', async () => {
-    const missing = expectedKeys().filter(k => !existsSync(`tests/e2e/__screenshots__/${k}-chromium-desktop-${process.platform}.png`) || !existsSync(`.gallery-shots/${k}.png`));
+  test('Every screen in the inventory has its approved baseline and its picture for the gallery', async ({}, info) => {
+    const size = info.project.name;
+    const missing = expectedKeys().filter(k => !existsSync(`tests/e2e/__screenshots__/${k}-${size}-${process.platform}.png`) || !existsSync(`.gallery-shots/${k}-${size}.png`));
     expect(missing, 'screens in the inventory with no baseline or no gallery picture').toEqual([]);
   });
 });

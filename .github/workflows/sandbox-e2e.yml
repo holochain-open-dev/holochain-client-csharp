@@ -25,7 +25,7 @@ concurrency:
 jobs:
   e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 120      # three sizes, one after the other
     defaults:
       run:
         working-directory: sandbox/HoloNET.Sandbox.E2E
