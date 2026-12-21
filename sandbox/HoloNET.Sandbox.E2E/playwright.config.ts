@@ -16,7 +16,6 @@ export default defineConfig({
     viewport: { width: 1440, height: 900 },
     actionTimeout: 30_000,          // a click or fill that cannot happen fails with its locator, instead of hanging for the whole test
     navigationTimeout: 60_000,
-    trace: 'retain-on-failure',
   },
   projects: [{ name: 'chromium-desktop', use: { browserName: 'chromium' } }],
 });
