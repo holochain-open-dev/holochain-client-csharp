@@ -1,6 +1,8 @@
+import { resolve } from 'node:path';
 import { expect, type Browser, type BrowserContext, type Page, type Route } from '@playwright/test';
 
 export const WEB4 = process.env.SANDBOX_WEB4_URL ?? 'https://dev.api.web4.oasisomniverse.one';
+export const PAGE = process.env.SANDBOX_PAGE ?? resolve(__dirname, '../../../HoloNET.Sandbox/wwwroot/index.html');
 export type ModeId = 'web4' | 'standalone';
 export const MODE_NAME: Record<ModeId, string> = { web4: 'With WEB4', standalone: 'Standalone' };
 export const sleep = (ms: number) => new Promise<void>(done => setTimeout(done, ms));
@@ -18,6 +20,8 @@ export async function pace(mode: ModeId, calls: number) {
 
 export async function newPage(browser: Browser, baseURL: string): Promise<{ context: BrowserContext; page: Page; errors: string[] }> {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, baseURL });
+  // The page under test is the one in this repository, not whatever the dev service has deployed: its API calls still go to the real backends.
+  await context.route(u => u.origin === new URL(baseURL).origin && (u.pathname === '/' || u.pathname === '/index.html'), r => r.fulfill({ path: PAGE, contentType: 'text/html; charset=utf-8' }));
   await context.tracing.start({ screenshots: true, snapshots: true });
   const page = await context.newPage(), errors: string[] = [];
   page.on('pageerror', e => errors.push('script error: ' + e.message));

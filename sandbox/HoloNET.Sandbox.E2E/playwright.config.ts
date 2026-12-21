@@ -4,7 +4,7 @@ import { defineConfig } from '@playwright/test';
 // SANDBOX_URL: the dev sandbox service that serves the page (Standalone mode). SANDBOX_WEB4_URL: the dev WEB4 the page's With WEB4 mode calls.
 export default defineConfig({
   testDir: 'tests/e2e',
-  snapshotPathTemplate: '{testDir}/__screenshots__/{testFilePath}/{arg}{ext}',
+  snapshotPathTemplate: '{testDir}/__screenshots__/{arg}-{projectName}-{platform}{ext}',
   workers: 1,                       // one visitor at a time: the sandbox rate limits are per address
   fullyParallel: false,
   retries: 0,                       // a real fault is a failure, never retried away

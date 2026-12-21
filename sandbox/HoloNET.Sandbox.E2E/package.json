@@ -3,9 +3,11 @@
   "private": true,
   "description": "Playwright end-to-end tests for the HoloNET sandbox page, run against the real dev backends.",
   "scripts": {
-    "test": "playwright test"
+    "test": "playwright test",
+    "gallery": "node scripts/build-gallery.mjs"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "1.66.1"
   }
 }

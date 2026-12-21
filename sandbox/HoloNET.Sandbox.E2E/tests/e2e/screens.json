@@ -1,0 +1,265 @@
+[
+ {
+  "id": "start-asleep",
+  "title": "Start: the conductor is asleep",
+  "how": "Choose the mode while the sandbox reports it is asleep",
+  "modes": [
+   "web4",
+   "standalone"
+  ]
+ },
+ {
+  "id": "start-waking-service",
+  "title": "Start: waking the sandbox service",
+  "how": "The hosting service itself has not answered yet",
+  "modes": [
+   "web4",
+   "standalone"
+  ]
+ },
+ {
+  "id": "start-conductor-starting",
+  "title": "Start: the conductor is starting",
+  "how": "Another visitor has started it; the page follows with the stage and the seconds",
+  "modes": [
+   "web4",
+   "standalone"
+  ]
+ },
+ {
+  "id": "start-unavailable",
+  "title": "Start: this mode is not available",
+  "how": "The status call fails; the page says so and offers Retry",
+  "modes": [
+   "web4",
+   "standalone"
+  ]
+ },
+ {
+  "id": "start-busy",
+  "title": "Start: pressed, waiting",
+  "how": "Start the sandbox pressed; the button is busy and the status says Starting",
+  "modes": [
+   "web4",
+   "standalone"
+  ]
+ },
+ {
+  "id": "store-empty",
+  "title": "Your data: empty",
+  "how": "Started; nothing saved yet",
+  "modes": [
+   "web4",
+   "standalone"
+  ]
+ },
+ {
+  "id": "store-saving",
+  "title": "Your data: saving",
+  "how": "Save pressed; the button is busy and disabled",
+  "modes": [
+   "web4",
+   "standalone"
+  ]
+ },
+ {
+  "id": "store-with-entry",
+  "title": "Your data: one entry saved",
+  "how": "The entry is listed with its Delete button",
+  "modes": [
+   "web4",
+   "standalone"
+  ]
+ },
+ {
+  "id": "store-error",
+  "title": "Your data: a save failed",
+  "how": "The network failed once; the error and Retry are shown",
+  "modes": [
+   "web4",
+   "standalone"
+  ]
+ },
+ {
+  "id": "store-session-ended",
+  "title": "Your data: the visitor session ended",
+  "how": "The backend says the session ended; the page signs in a new visitor and says so",
+  "modes": [
+   "web4",
+   "standalone"
+  ]
+ },
+ {
+  "id": "record-saving",
+  "title": "Save with HoloNET, read with WEB4: saving",
+  "how": "Save and read back pressed; busy",
+  "modes": [
+   "web4"
+  ]
+ },
+ {
+  "id": "record-result",
+  "title": "Save with HoloNET, read with WEB4: result",
+  "how": "The record HoloNET saved and the one WEB4 read back",
+  "modes": [
+   "web4"
+  ]
+ },
+ {
+  "id": "record-not-offered",
+  "title": "Save with HoloNET, read with WEB4: not offered",
+  "how": "Standalone has no WEB4, and the page says why",
+  "modes": [
+   "standalone"
+  ]
+ },
+ {
+  "id": "board-posting",
+  "title": "Shared board: posting",
+  "how": "Post pressed; busy",
+  "modes": [
+   "web4",
+   "standalone"
+  ]
+ },
+ {
+  "id": "board-with-message",
+  "title": "Shared board: with a message",
+  "how": "The posted message is on the board",
+  "modes": [
+   "web4",
+   "standalone"
+  ]
+ },
+ {
+  "id": "board-error",
+  "title": "Shared board: refresh failed",
+  "how": "The network failed; the error and Retry are shown",
+  "modes": [
+   "web4",
+   "standalone"
+  ]
+ },
+ {
+  "id": "demo-api",
+  "title": "Run a demo: HoloNET API",
+  "how": "The demo code before it runs",
+  "modes": [
+   "web4",
+   "standalone"
+  ]
+ },
+ {
+  "id": "demo-client",
+  "title": "Run a demo: HoloNET Client",
+  "how": "Another demo chosen",
+  "modes": [
+   "web4",
+   "standalone"
+  ]
+ },
+ {
+  "id": "demo-orm",
+  "title": "Run a demo: HoloNET ORM",
+  "how": "Another demo chosen",
+  "modes": [
+   "web4",
+   "standalone"
+  ]
+ },
+ {
+  "id": "demo-running",
+  "title": "Run a demo: running",
+  "how": "Run pressed; busy and \"Running on the conductor...\"",
+  "modes": [
+   "web4",
+   "standalone"
+  ]
+ },
+ {
+  "id": "demo-result",
+  "title": "Run a demo: result",
+  "how": "The real output from the conductor",
+  "modes": [
+   "web4",
+   "standalone"
+  ]
+ },
+ {
+  "id": "demo-error",
+  "title": "Run a demo: failed",
+  "how": "The network failed; the error and Retry are shown",
+  "modes": [
+   "web4",
+   "standalone"
+  ]
+ },
+ {
+  "id": "hypernet-idle",
+  "title": "HyperNET live: before a run",
+  "how": "Not started",
+  "modes": [
+   "web4",
+   "standalone"
+  ]
+ },
+ {
+  "id": "hypernet-running",
+  "title": "HyperNET live: running",
+  "how": "Players are live in the zone",
+  "modes": [
+   "web4",
+   "standalone"
+  ]
+ },
+ {
+  "id": "hypernet-finished",
+  "title": "HyperNET live: finished",
+  "how": "Measured figures after everyone has left",
+  "modes": [
+   "web4",
+   "standalone"
+  ]
+ },
+ {
+  "id": "compare-idle",
+  "title": "Compare: before a run",
+  "how": "Not run yet",
+  "modes": [
+   "web4",
+   "standalone"
+  ]
+ },
+ {
+  "id": "compare-running",
+  "title": "Compare: measuring",
+  "how": "Run the comparison pressed; busy with the stage and the seconds",
+  "modes": [
+   "web4"
+  ]
+ },
+ {
+  "id": "compare-done",
+  "title": "Compare: both modes measured",
+  "how": "A table of measured times for each mode",
+  "modes": [
+   "web4"
+  ]
+ },
+ {
+  "id": "own-sandbox-open",
+  "title": "Use your own sandbox: open",
+  "how": "The section expanded",
+  "modes": [
+   "standalone"
+  ]
+ },
+ {
+  "id": "own-sandbox-rejected",
+  "title": "Use your own sandbox: address refused",
+  "how": "An address that is not on this computer is refused with a message",
+  "modes": [
+   "standalone"
+  ]
+ }
+]
