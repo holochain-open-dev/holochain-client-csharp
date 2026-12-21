@@ -34,7 +34,7 @@ async function shot(page: Page, mode: ModeId, id: string) {
   await page.screenshot({ path: `.gallery-shots/${screenKey(mode, id)}.png`, fullPage: true, animations: 'disabled', caret: 'hide' });
   await expect.soft(page).toHaveScreenshot(`${screenKey(mode, id)}.png`, {
     fullPage: true, animations: 'disabled', caret: 'hide', maxDiffPixelRatio: 0.01,
-    stylePath: /^start-(waking|conductor)/.test(id) ? undefined : 'tests/e2e/hide-wait.css',      // the screens about the wait panel are stubbed, so they keep it
+    stylePath: /^start-(waking|conductor)/.test(id) ? undefined : /^compare-(running|done)/.test(id) ? ['tests/e2e/hide-wait.css', 'tests/e2e/fix-compare.css'] : 'tests/e2e/hide-wait.css',      // the screens about the wait panel are stubbed, so they keep it
     // What the real backends fill in differently every time: output, figures, times, other visitors' messages. Their boxes are still checked and shown.
     mask: ['#wait-secs', '#record-out', '#demo-out', '#hn-figures', '#hn-messages', '#hn-log', '#zone', '#board-list', '#cmp-out', '#cmp-state'].map(s => page.locator(s)),
   });
