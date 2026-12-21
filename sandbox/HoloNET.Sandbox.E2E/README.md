@@ -13,9 +13,14 @@ The conductor sleeps after 10 idle minutes; the first test wakes it (about 16 s)
 
 Every action on every screen, end to end, with busy states, Retry and the backend read back. Chromium, desktop 1440x900.
 
+## Stage 4: three engines
+
+Every test and screen also runs on Firefox and WebKit, at the same three sizes: nine Playwright projects, `chromium-`, `firefox-` and `webkit-` plus `desktop`, `tablet` and `phone`. The sizes are the same CSS pixels on every engine so the screens compare (tablet 810x1080, phone 412x915). Firefox has no mobile emulation (`isMobile`), so its tablet and phone get the size and touch only; WebKit tablet and phone also set `isMobile`. Firefox and WebKit keep their own user agent. No rule is loosened for any engine; a fault is fixed in the page.
+CI runs one job per engine (a matrix, one engine at a time because the sandbox rate limits are per address). An approved run builds the gallery in a final job from every engine's screens; the gallery filters by mode, engine and size.
+
 ## Stage 3: three sizes
 
-Every test and every screen runs on Chromium at three sizes, as the Playwright projects `chromium-desktop` (1440x900), `chromium-tablet` (iPad gen 7, 810x1080, touch) and `chromium-phone` (Pixel 7, 412x915, touch). Tablet and phone render one device pixel per CSS pixel to keep baselines small. All the machine checks below apply at every size; a fault is fixed in the page. The project name is in the baseline file name. Firefox and WebKit are stage 4.
+Every test and every screen runs at three sizes, as the Playwright projects `chromium-desktop` (1440x900), `chromium-tablet` (iPad gen 7, 810x1080, touch) and `chromium-phone` (Pixel 7, 412x915, touch). Tablet and phone render one device pixel per CSS pixel to keep baselines small. All the machine checks below apply at every size; a fault is fixed in the page. The project name is in the baseline file name.
 
 ## Stage 2: general UI and UX (`ui.spec.ts`)
 

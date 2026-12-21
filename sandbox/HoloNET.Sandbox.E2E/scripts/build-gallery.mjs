@@ -8,27 +8,28 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', 'tests', 'e2e');
 const platform = process.argv[2] ?? 'linux';
-const sizes = [['chromium-desktop', 'desktop', 'Desktop 1440x900'], ['chromium-tablet', 'tablet', 'Tablet 810x1080 (iPad)'], ['chromium-phone', 'phone', 'Phone 412x915 (Pixel 7)']];
+const engines = [['chromium', 'Chromium'], ['firefox', 'Firefox'], ['webkit', 'WebKit']];
+const sizes = [['desktop', 'Desktop 1440x900'], ['tablet', 'Tablet 810x1080 (iPad)'], ['phone', 'Phone 412x915 (Pixel 7)']];
 const screens = JSON.parse(readFileSync(join(root, 'screens.json'), 'utf8'));
 const modeName = { web4: 'With WEB4', standalone: 'Standalone' };
 const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 const shots = join(root, '..', '..', '.gallery-shots');
 const cards = [], missing = [];
-for (const [project, size, sizeName] of sizes) for (const s of screens) for (const mode of s.modes) {
-  const file = join(shots, `${mode}--${s.id}-${project}.png`), baseline = join(root, '__screenshots__', `${mode}--${s.id}-${project}-${platform}.png`);
+for (const [engine, engineName] of engines) for (const [size, sizeName] of sizes) for (const s of screens) for (const mode of s.modes) {
+  const project = `${engine}-${size}`, file = join(shots, `${mode}--${s.id}-${project}.png`), baseline = join(root, '__screenshots__', `${mode}--${s.id}-${project}-${platform}.png`);
   if (!existsSync(file) || !existsSync(baseline)) { missing.push(file + ' / ' + baseline); continue; }
-  const id = `${mode}--${s.id}--${size}`, label = `${s.title}. ${modeName[mode]}, ${sizeName}, Chromium.`;
-  cards.push(`<article class="card" data-mode="${mode}" data-size="${size}" id="${id}">
+  const id = `${mode}--${s.id}--${engine}-${size}`, label = `${s.title}. ${modeName[mode]}, ${sizeName}, ${engineName}.`;
+  cards.push(`<article class="card" data-mode="${mode}" data-size="${size}" data-engine="${engine}" id="${id}">
   <h2>${esc(s.title)}</h2>
-  <p class="meta"><span class="tag">${modeName[mode]}</span><span class="tag">${sizeName}</span><span class="tag">Chromium</span></p>
+  <p class="meta"><span class="tag">${modeName[mode]}</span><span class="tag">${sizeName}</span><span class="tag">${engineName}</span></p>
   <p>${esc(s.how)}</p>
   <a class="thumb" href="#${id}"><img loading="lazy" alt="${esc(label)}" src="data:image/png;base64,${readFileSync(file).toString('base64')}"></a>
 </article>`);
 }
 if (missing.length) { console.error('Missing screenshot or approved baseline for:\n' + missing.join('\n')); process.exit(1); }
 
-const total = sizes.length * screens.reduce((n, s) => n + s.modes.length, 0), when = new Date().toISOString().slice(0, 10);
+const total = sizes.length * engines.length * screens.reduce((n, s) => n + s.modes.length, 0), when = new Date().toISOString().slice(0, 10);
 const html = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>HoloNET Sandbox: review gallery</title>
@@ -49,9 +50,10 @@ nav{align-items:center;flex-wrap:wrap} nav button{padding:var(--space-12) var(--
 .card[hidden]{display:none}
 </style></head><body>
 <h1>HoloNET Sandbox: review gallery</h1>
-<p class="lead">${cards.length} of ${total} screens and states, each as the run took it (stage 3: Chromium at desktop, tablet and phone size, against the real dev backends). Times, output and other visitors' messages differ on every run. Approved ${when}. Select a picture to open it at full size in place.</p>
-<nav aria-label="Filter by mode and size">
+<p class="lead">${cards.length} of ${total} screens and states, each as the run took it (stage 4: Chromium, Firefox and WebKit at desktop, tablet and phone size, against the real dev backends). Times, output and other visitors' messages differ on every run. Approved ${when}. Select a picture to open it at full size in place.</p>
+<nav aria-label="Filter by mode, engine and size">
 <span>Mode</span><button type="button" data-filter="mode" data-value="all" aria-pressed="true">All</button><button type="button" data-filter="mode" data-value="web4" aria-pressed="false">With WEB4</button><button type="button" data-filter="mode" data-value="standalone" aria-pressed="false">Standalone</button>
+<span>Engine</span><button type="button" data-filter="engine" data-value="all" aria-pressed="true">All</button><button type="button" data-filter="engine" data-value="chromium" aria-pressed="false">Chromium</button><button type="button" data-filter="engine" data-value="firefox" aria-pressed="false">Firefox</button><button type="button" data-filter="engine" data-value="webkit" aria-pressed="false">WebKit</button>
 <span>Size</span><button type="button" data-filter="size" data-value="all" aria-pressed="true">All</button><button type="button" data-filter="size" data-value="desktop" aria-pressed="false">Desktop</button><button type="button" data-filter="size" data-value="tablet" aria-pressed="false">Tablet</button><button type="button" data-filter="size" data-value="phone" aria-pressed="false">Phone</button>
 </nav>
 <p id="shown" role="status"></p>
@@ -59,11 +61,11 @@ nav{align-items:center;flex-wrap:wrap} nav button{padding:var(--space-12) var(--
 ${cards.join('\n')}
 </main>
 <script>
-var want = { mode: 'all', size: 'all' };
+var want = { mode: 'all', size: 'all', engine: 'all' };
 function apply() {
   var n = 0;
   document.querySelectorAll('.card').forEach(function (c) {
-    var ok = (want.mode === 'all' || c.dataset.mode === want.mode) && (want.size === 'all' || c.dataset.size === want.size);
+    var ok = (want.mode === 'all' || c.dataset.mode === want.mode) && (want.size === 'all' || c.dataset.size === want.size) && (want.engine === 'all' || c.dataset.engine === want.engine);
     c.hidden = !ok; if (ok) n++;
   });
   document.getElementById('shown').textContent = 'Showing ' + n + ' of ' + document.querySelectorAll('.card').length + ' screens.';

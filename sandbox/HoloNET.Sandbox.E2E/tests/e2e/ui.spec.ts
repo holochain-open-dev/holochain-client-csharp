@@ -23,7 +23,7 @@ async function expectBusy(page: Page, button: string, text: RegExp) {
 }
 
 async function shot(page: Page, mode: ModeId, id: string) {
-  const size = test.info().project.name;      // chromium-desktop, chromium-tablet or chromium-phone
+  const size = test.info().project.name;      // engine-size, for example firefox-phone
   const def = SCREENS.find(s => s.id === id && s.modes.includes(mode));
   expect(def, `${mode}/${id} is in the inventory`).toBeTruthy();
   await page.evaluate(() => (document as any).fonts.ready);
