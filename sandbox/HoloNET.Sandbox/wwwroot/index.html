@@ -10,72 +10,95 @@
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
 <style>
 :root{
+  /* Design tokens. Spacing: the one scale (4, 8, 12, 16, 24, 32, 48 px) every margin, padding and gap on this page uses. */
+  --space-4:4px;--space-8:8px;--space-12:12px;--space-16:16px;--space-24:24px;--space-32:32px;--space-48:48px;
+  /* Type: running text and controls are never smaller than 16 px, and every line is at least 1.4 times its size. */
+  --font-body:18px;--font-ui:16px;--line:1.5;--target:44px;
   --bg-deep:#030714;--bg-card:rgba(10,18,50,.75);--bg-card2:rgba(8,14,38,.9);
-  --cyan:#3b82f6;--violet:#8b5cf6;--gold:#f0a500;--green:#34d399;--red:#f87171;
+  --cyan:#3b82f6;--action:#2563eb;--violet:#8b5cf6;--action-violet:#7c3aed;--gold:#f0a500;--green:#34d399;--red:#f87171;
   --heading:#e8f4ff;--heading-sub:#a8c8f0;--text:#d0e4ff;--text-dim:#8aa0c8;
   --border:rgba(59,130,246,.18);--border-v:rgba(139,92,246,.3);
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth}
-body{background:var(--bg-deep);color:var(--text);font-family:'Rajdhani',sans-serif;font-size:18px;line-height:1.55;min-height:100vh}
+body{background:var(--bg-deep);color:var(--text);font-family:'Rajdhani',sans-serif;font-size:var(--font-body);line-height:var(--line);min-height:100vh}
 a{color:var(--cyan)}
-code,pre,input,textarea,button{font-family:'Share Tech Mono',monospace}
-.nav{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:20px;padding:0 20px;min-height:60px;background:rgba(3,7,20,.94);border-bottom:1px solid var(--border);flex-wrap:wrap}
-.brand{font-family:'Orbitron',sans-serif;font-weight:700;letter-spacing:.12em;color:var(--cyan);text-decoration:none;font-size:15px}
-.nav .links{display:flex;gap:18px;margin-left:auto;flex-wrap:wrap}
-.nav .links a{font-family:'Share Tech Mono',monospace;font-size:12px;letter-spacing:.1em;text-decoration:none;color:#a8bfd8;text-transform:uppercase}
+code,pre,input,textarea,select,button{font-family:'Share Tech Mono',monospace}
+button,input,select,textarea{font-size:var(--font-ui);line-height:var(--line)}
+.nav{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:var(--space-24);padding:var(--space-8) var(--space-24);min-height:60px;background:rgba(3,7,20,.94);border-bottom:1px solid var(--border);flex-wrap:wrap}
+.brand{display:inline-flex;align-items:center;min-height:var(--target);font-family:'Orbitron',sans-serif;font-weight:700;letter-spacing:.12em;color:var(--cyan);text-decoration:none;font-size:var(--font-ui)}
+.nav .links{display:flex;gap:var(--space-8);margin-left:auto;flex-wrap:wrap}
+.nav .links a{display:inline-flex;align-items:center;min-height:var(--target);padding:0 var(--space-12);font-family:'Share Tech Mono',monospace;font-size:var(--font-ui);letter-spacing:.1em;text-decoration:none;color:#a8bfd8;text-transform:uppercase}
 .nav .links a:hover{color:var(--cyan)}
-main{max-width:1040px;margin:0 auto;padding:36px 20px 80px}
-h1{font-family:'Orbitron',sans-serif;font-size:clamp(24px,5vw,38px);color:var(--heading);letter-spacing:.06em;margin-bottom:10px}
-h2{font-family:'Orbitron',sans-serif;font-size:18px;color:var(--heading);letter-spacing:.1em;margin:44px 0 12px}
-p.lead{color:var(--heading-sub);max-width:760px;margin-bottom:18px}
-.status{display:inline-flex;align-items:center;gap:8px;font-family:'Share Tech Mono',monospace;font-size:13px;padding:6px 12px;border:1px solid var(--border);border-radius:999px;background:var(--bg-card)}
+.linkbtn{display:inline-flex;align-items:center;min-height:var(--target);padding:var(--space-12) var(--space-16);border:1px solid var(--border);border-radius:6px;text-decoration:none;font-size:var(--font-ui)}
+.linkbtn:hover{border-color:var(--cyan)}
+main{max-width:1040px;margin:0 auto;padding:var(--space-32) var(--space-24) var(--space-48)}
+h1{font-family:'Orbitron',sans-serif;font-size:clamp(24px,5vw,38px);color:var(--heading);letter-spacing:.06em;margin-bottom:var(--space-12)}
+h2{font-family:'Orbitron',sans-serif;font-size:var(--font-body);color:var(--heading);letter-spacing:.1em;margin:var(--space-48) 0 var(--space-12)}
+p.lead{color:var(--heading-sub);max-width:760px;margin-bottom:var(--space-16)}
+.status{display:inline-flex;align-items:center;gap:var(--space-8);font-family:'Share Tech Mono',monospace;font-size:var(--font-ui);padding:var(--space-12) var(--space-16);border:1px solid var(--border);border-radius:999px;background:var(--bg-card)}
 code{overflow-wrap:anywhere}
 .dot{width:9px;height:9px;border-radius:50%;background:var(--text-dim)}
 .dot.ok{background:var(--green);box-shadow:0 0 8px var(--green)}.dot.bad{background:var(--red)}
-.tabs{display:flex;gap:8px;margin:28px 0 0;flex-wrap:wrap}
-.tab{padding:10px 18px;border:1px solid var(--border);border-bottom:0;border-radius:8px 8px 0 0;background:transparent;color:#a8bfd8;cursor:pointer;font-size:13px;letter-spacing:.08em;text-transform:uppercase}
+.tabs{display:flex;gap:var(--space-8);margin:var(--space-32) 0 0;flex-wrap:wrap}
+.tab{min-height:var(--target);padding:var(--space-12) var(--space-24);border:1px solid var(--border);border-bottom:0;border-radius:8px 8px 0 0;background:transparent;color:#a8bfd8;cursor:pointer;font-size:var(--font-ui);letter-spacing:.08em;text-transform:uppercase}
 .tab[aria-selected=true]{background:var(--bg-card);color:var(--heading);border-color:var(--cyan)}
-.panel{border:1px solid var(--border);border-radius:0 8px 8px 8px;background:var(--bg-card);padding:22px}
+.panel{border:1px solid var(--border);border-radius:0 8px 8px 8px;background:var(--bg-card);padding:var(--space-24)}
 .panel[hidden],.row[hidden]{display:none}
-.row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
-input,textarea{background:var(--bg-card2);border:1px solid var(--border);border-radius:6px;color:var(--heading);padding:10px 12px;font-size:14px;min-width:0}
-input:focus,textarea:focus,button:focus-visible{outline:2px solid var(--cyan);outline-offset:1px}
+.row{display:flex;gap:var(--space-12);flex-wrap:wrap;margin-bottom:var(--space-12)}
+.row.spaced{margin-top:var(--space-16)}
+input,textarea{background:var(--bg-card2);border:1px solid var(--border);border-radius:6px;color:var(--heading);padding:var(--space-12);min-width:0;min-height:var(--target)}
+input::placeholder{color:var(--text-dim);opacity:1}
+input:focus,textarea:focus,button:focus-visible,a:focus-visible,summary:focus-visible,pre:focus-visible,select:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 input.key{width:200px}input.val{flex:1;min-width:200px}
-button.btn{background:var(--cyan);color:#fff;border:0;border-radius:6px;padding:10px 18px;font-size:13px;letter-spacing:.08em;cursor:pointer;text-transform:uppercase}
+button.btn{min-height:var(--target);background:var(--action);color:#fff;border:0;border-radius:6px;padding:var(--space-12) var(--space-24);letter-spacing:.08em;cursor:pointer;text-transform:uppercase}
 button.btn:hover{filter:brightness(1.12)}button.btn[disabled]{opacity:.5;cursor:not-allowed}
-button.btn.violet{background:var(--violet)}button.btn.ghost{background:transparent;border:1px solid var(--border);color:#a8bfd8}
-table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--border);vertical-align:top;word-break:break-word}
-th{color:var(--text-dim);font-weight:400;font-size:12px;letter-spacing:.1em;text-transform:uppercase;word-break:normal}
-@media(max-width:600px){th,td{padding:8px 5px}th{font-size:11px;letter-spacing:0}}
-pre{background:var(--bg-card2);border:1px solid var(--border);border-radius:6px;padding:14px;overflow:auto;font-size:13px;color:#cfe3ff;white-space:pre-wrap;word-break:break-word}
-.msg{padding:10px 0;border-bottom:1px solid var(--border)}.msg b{color:var(--heading)}.msg small{color:var(--text-dim)}
-.note{color:var(--text-dim);font-size:15px;margin-top:10px}
-.err{color:var(--red);font-size:15px;margin-top:8px;min-height:1.2em}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
-.card{border:1px solid var(--border);border-radius:8px;padding:16px;background:var(--bg-card)}
-.panel h3{font-size:15px;color:var(--heading);margin:22px 0 8px}
-.card h3{font-family:'Orbitron',sans-serif;font-size:13px;color:var(--heading);letter-spacing:.1em;margin-bottom:6px}
-.demo-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
-.chip{padding:7px 14px;border:1px solid var(--border);border-radius:999px;background:transparent;color:#a8bfd8;cursor:pointer;font-size:13px}
-.chip[aria-pressed=true]{background:var(--violet);border-color:var(--violet);color:#fff}
-details{margin-top:14px}summary{cursor:pointer;color:var(--heading-sub)}
-footer{border-top:1px solid var(--border);padding:24px 20px;text-align:center;color:var(--text-dim);font-size:14px}
+button.btn.violet{background:var(--action-violet)}button.btn.ghost{background:transparent;border:1px solid var(--border);color:#a8bfd8}
+table{width:100%;border-collapse:collapse;font-size:var(--font-ui)}th,td{text-align:left;padding:var(--space-12);border-bottom:1px solid var(--border);vertical-align:top;word-break:break-word}
+th{color:var(--text-dim);font-weight:400;font-size:var(--font-ui);letter-spacing:.1em;text-transform:uppercase;word-break:normal}
+@media(max-width:600px){th,td{padding:var(--space-12) var(--space-4)}th{letter-spacing:0}}
+pre{margin:var(--space-12) 0;background:var(--bg-card2);border:1px solid var(--border);border-radius:6px;padding:var(--space-16);overflow:auto;font-size:var(--font-ui);color:#cfe3ff;white-space:pre-wrap;word-break:break-word}
+.scroll{max-height:320px;overflow:auto}
+#board-list{height:320px;max-height:none;padding:0 var(--space-16);border:1px solid var(--border);border-radius:6px;background:var(--bg-card2)}
+#board-list .msg:last-child{border-bottom:0}
+.msg{padding:var(--space-12) 0;border-bottom:1px solid var(--border)}.msg b{color:var(--heading)}
+.note{color:var(--text-dim);font-size:var(--font-ui);margin-top:var(--space-12)}
+.err:not(:empty){margin-bottom:var(--space-8)}
+.err{color:var(--red);font-size:var(--font-ui);margin-top:var(--space-8);min-height:calc(var(--font-ui)*var(--line))}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--space-16)}
+.card{border:1px solid var(--border);border-radius:8px;padding:var(--space-16);background:var(--bg-card)}
+.card{display:flex;flex-direction:column}
+.card p{margin-bottom:var(--space-12);flex:1}
+.card .linkbtn{align-self:flex-start}
+.note + .linkbtn{margin-top:var(--space-12)}
+.panel h2.sub{font-size:var(--font-body);color:var(--heading);letter-spacing:.06em;margin:var(--space-24) 0 var(--space-8)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.card h3{font-family:'Orbitron',sans-serif;font-size:var(--font-ui);color:var(--heading);letter-spacing:.1em;margin-bottom:var(--space-8)}
+.demo-tabs{display:flex;gap:var(--space-8);flex-wrap:wrap;margin-bottom:var(--space-12)}
+.chip{min-height:var(--target);padding:var(--space-12) var(--space-16);border:1px solid var(--border);border-radius:999px;background:transparent;color:#a8bfd8;cursor:pointer;font-size:var(--font-ui)}
+.chip[aria-pressed=true]{background:var(--action-violet);border-color:var(--action-violet);color:#fff}
+details{margin-top:var(--space-16)}summary{cursor:pointer;color:var(--heading-sub);padding:var(--space-12) 0}
+footer{border-top:1px solid var(--border);padding:var(--space-24);text-align:center;color:var(--text-dim);font-size:var(--font-ui)}
+footer p{margin-bottom:var(--space-8)}
 #zone{width:100%;max-width:420px;aspect-ratio:1;background:var(--bg-card2);border:1px solid var(--border);border-radius:6px;display:block}
+#zone text.hint{fill:var(--text-dim)}
 #zone text{font-family:'Share Tech Mono',monospace;font-size:4px;fill:var(--heading)}
-.live{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:18px;align-items:start}
-#hn-log{height:260px;margin-top:12px;font-size:12px}
-select{background:var(--bg-card2);border:1px solid var(--border);border-radius:6px;color:var(--heading);padding:10px 12px;font-size:14px}
-.spin{display:inline-block;width:14px;height:14px;margin-right:8px;vertical-align:-2px;border:2px solid var(--border-v);border-top-color:var(--cyan);border-radius:50%;animation:spin .8s linear infinite}
+.live{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:var(--space-24);align-items:start;margin-top:var(--space-12)}
+#hn-log{height:260px;margin-top:var(--space-12)}
+/* appearance:none, because the browser's own select ignores line-height */
+select{appearance:none;background-color:var(--bg-card2);background-image:linear-gradient(45deg,transparent 50%,var(--heading-sub) 50%),linear-gradient(135deg,var(--heading-sub) 50%,transparent 50%);background-position:calc(100% - 20px) 50%,calc(100% - 14px) 50%;background-size:6px 6px;background-repeat:no-repeat;border:1px solid var(--border);border-radius:6px;color:var(--heading);padding:var(--space-12) var(--space-32) var(--space-12) var(--space-12);min-height:var(--target)}
+.spin{display:inline-block;width:14px;height:14px;margin-right:var(--space-8);vertical-align:-2px;border:2px solid var(--border-v);border-top-color:var(--cyan);border-radius:50%;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.spin{animation-duration:2.4s}}
-.wait{margin:12px 0;padding:10px 14px;border-left:3px solid var(--cyan);background:var(--bg-card2);font-size:16px}
+.wait{margin:var(--space-12) 0;padding:var(--space-12) var(--space-16);border-left:3px solid var(--cyan);background:var(--bg-card2);font-size:var(--font-ui)}
 .wait.done{border-left-color:var(--green)}.wait.done .spin{display:none}
-.btn.busy{cursor:progress}
-.err .retry{margin-left:12px;padding:4px 12px;font-size:13px}
-.where{border-left:3px solid var(--gold);padding:8px 14px;margin:14px 0;background:var(--bg-card2);font-size:16px}
+.btn.busy,.btn.busy[disabled]{cursor:progress;opacity:1}
+.btn .spin{border-color:rgba(255,255,255,.35);border-top-color:#fff}
+#hn-figures td+td,#cmp-out td+td{white-space:nowrap}
+.err .retry{margin-left:var(--space-12)}
+.where{border-left:3px solid var(--gold);padding:var(--space-12) var(--space-16);margin:var(--space-16) 0;background:var(--bg-card2);font-size:var(--font-ui)}
 @media (max-width:760px){.live{grid-template-columns:minmax(0,1fr)}}
-@media (max-width:600px){main{padding:24px 16px 60px}.panel{padding:14px}input.key{width:100%}}
+@media (max-width:600px){#hn-figures td+td,#cmp-out td+td{white-space:normal}main{padding:var(--space-24) var(--space-16) var(--space-48)}.panel{padding:var(--space-16)}input.key{width:100%}}
 </style>
 </head>
 <body>
@@ -100,7 +123,7 @@ select{background:var(--bg-card2);border:1px solid var(--border);border-radius:6
   <p class="note" id="mode-about"></p>
   <p><span class="status" role="status" aria-live="polite"><span class="dot" id="dot"></span><span id="status-text">Checking the sandbox...</span></span></p>
   <div class="wait" id="wait" role="status" aria-live="polite" hidden><span class="spin" aria-hidden="true"></span><span id="wait-text"></span> <span id="wait-secs"></span></div>
-  <div class="row" style="margin-top:16px"><button class="btn" id="start" type="button">Start the sandbox</button></div>
+  <div class="row spaced"><button class="btn" id="start" type="button">Start the sandbox</button></div>
   <div class="err" id="start-err" role="alert"></div>
   <p class="note">The sandbox is shared and public: don't put anything private in it. Starting creates a throwaway visitor, with no sign-up. Your keys are deleted after 30 minutes without use, and the board keeps the latest 100 messages. To save memory the conductor runs only while someone is using the sandbox: the first action starts it, and after about 10 minutes without use it stops and everything saved in it is deleted.</p>
 
@@ -120,19 +143,19 @@ select{background:var(--bg-card2);border:1px solid var(--border);border-radius:6
       <button class="btn needs-start" type="submit" disabled>Save</button>
     </form>
     <div class="err" id="store-err" role="alert"></div>
-    <table><thead><tr><th>Key</th><th>Value</th><th></th></tr></thead><tbody id="store-rows"></tbody></table>
+    <table><thead><tr><th>Key</th><th>Value</th><th><span class="sr">Actions</span></th></tr></thead><tbody id="store-rows"></tbody></table>
     <p class="note" id="store-empty">Nothing saved yet. Try the key <code>greeting</code> with the value <code>Hello, Holochain!</code>.</p>
     <pre>await HoloNETAPI.SaveDataAsync("greeting", "Hello, Holochain!");
 string greeting = (await HoloNETAPI.LoadDataAsync("greeting")).Result;
 await HoloNETAPI.DeleteDataAsync("greeting");</pre>
-    <h3>Save with HoloNET, read with WEB4</h3>
+    <h2 class="sub">Save with HoloNET, read with WEB4</h2>
     <p class="note" id="record-about"></p>
     <form class="row" id="record-form">
       <input class="val" id="record-text" placeholder="text of the record" aria-label="Text of the record" maxlength="280" required>
       <button class="btn needs-start" type="submit" disabled>Save and read back</button>
     </form>
     <div class="err" id="record-err" role="alert"></div>
-    <pre id="record-out" aria-live="polite" hidden></pre>
+    <pre id="record-out" class="scroll" aria-live="polite" hidden></pre>
   </section>
 
   <section class="panel" id="panel-board" role="tabpanel" aria-labelledby="tab-board" hidden>
@@ -144,7 +167,7 @@ await HoloNETAPI.DeleteDataAsync("greeting");</pre>
       <button class="btn ghost needs-start" type="button" id="board-refresh" disabled>Refresh</button>
     </form>
     <div class="err" id="board-err" role="alert"></div>
-    <div id="board-list"></div>
+    <div id="board-list" class="scroll" role="region" aria-label="Messages on the board"></div>
   </section>
 
   <section class="panel" id="panel-demos" role="tabpanel" aria-labelledby="tab-demos" hidden>
@@ -153,7 +176,7 @@ await HoloNETAPI.DeleteDataAsync("greeting");</pre>
     <pre id="demo-code"></pre>
     <div class="row"><button class="btn violet needs-start" id="demo-run" type="button" disabled>Run this demo</button></div>
     <div class="err" id="demo-err" role="alert"></div>
-    <pre id="demo-out" aria-live="polite">The result appears here.</pre>
+    <pre id="demo-out" class="scroll" aria-live="polite">The result appears here.</pre>
   </section>
 
   <section class="panel" id="panel-hypernet" role="tabpanel" aria-labelledby="tab-hypernet" hidden>
@@ -165,12 +188,12 @@ await HoloNETAPI.DeleteDataAsync("greeting");</pre>
     </div>
     <div class="err" id="hn-err" role="alert"></div>
     <p class="note" id="hn-state" role="status">Not started.</p>
-    <div class="live" style="margin-top:12px">
-      <svg id="zone" viewBox="0 0 100 100" role="img" aria-label="The zone, as Alice's client sees it"></svg>
+    <div class="live">
+      <svg id="zone" viewBox="0 0 100 100" role="img" aria-label="The zone, as Alice's client sees it"><text class="hint" x="50" y="47" text-anchor="middle">Players appear here</text><text class="hint" x="50" y="53" text-anchor="middle">once a run starts.</text></svg>
       <div>
         <table><thead><tr><th>Measured in this run</th><th>Median</th><th>95%</th><th>Slowest</th><th>Samples</th></tr></thead><tbody id="hn-figures"></tbody></table>
         <p class="note" id="hn-messages"></p>
-        <pre id="hn-log" tabindex="0" aria-label="What happened"></pre>
+        <pre id="hn-log" role="log" tabindex="0" aria-label="What happened"></pre>
       </div>
     </div>
     <p class="note">The map shows the zone as Alice's client sees it: the other players are drawn where their updates told her they are. It is shown at the pace it happened, just over a second behind.</p>
@@ -194,22 +217,23 @@ double? roundTrip = await session.PingAsync(bob);</pre>
 
   <h2>Take it home</h2>
   <div class="grid">
-    <div class="card"><h3>Start an app</h3><p><code>dotnet new install NextGenSoftware.Holochain.HoloNET.Templates</code> then <code>dotnet new holonet-blazor -n MyApp</code>. 17 app types. <a href="https://docs.holonet.oasisomniverse.one/templates">Templates</a></p></div>
-    <div class="card"><h3>Learn</h3><p>From five minutes to a multiplayer game. <a href="https://learn.holonet.oasisomniverse.one">Tutorials</a></p></div>
-    <div class="card"><h3>Read the docs</h3><p>Every guide and the full API reference. <a href="https://docs.holonet.oasisomniverse.one">Documentation</a></p></div>
+    <div class="card"><h3>Start an app</h3><p><code>dotnet new install NextGenSoftware.Holochain.HoloNET.Templates</code> then <code>dotnet new holonet-blazor -n MyApp</code>. 17 app types.</p><a class="linkbtn" href="https://docs.holonet.oasisomniverse.one/templates">Templates</a></div>
+    <div class="card"><h3>Learn</h3><p>From five minutes to a multiplayer game.</p><a class="linkbtn" href="https://learn.holonet.oasisomniverse.one">Tutorials</a></div>
+    <div class="card"><h3>Read the docs</h3><p>Every guide and the full API reference.</p><a class="linkbtn" href="https://docs.holonet.oasisomniverse.one">Documentation</a></div>
   </div>
 
   <details>
     <summary>Use your own sandbox</summary>
-    <p class="note">The sandbox backend is a small service, in <a href="https://github.com/holochain-open-dev/holochain-client-csharp/tree/main/sandbox">sandbox/</a> in the HoloNET repository. To run one on this computer, see its README, then open the address it prints, or point this page at it:</p>
-    <div class="row" style="margin-top:10px">
+    <p class="note">The sandbox backend is a small service in the HoloNET repository. To run one on this computer, see its README, then open the address it prints, or point this page at it:</p>
+    <a class="linkbtn" href="https://github.com/holochain-open-dev/holochain-client-csharp/tree/main/sandbox">Sandbox source and README</a>
+    <div class="row spaced">
       <input class="val" id="api-base" aria-label="Sandbox backend URL" placeholder="http://localhost:5000">
       <button class="btn ghost" type="button" id="api-save">Use this backend</button>
     </div>
   </details>
 </main>
 
-<footer>HoloNET · Holochain 0.7.0 and 0.7.1 · part of the <a href="https://oasisomniverse.one">OASIS Omniverse</a></footer>
+<footer><p>HoloNET · Holochain 0.7.0 and 0.7.1</p><a class="linkbtn" href="https://oasisomniverse.one">Part of the OASIS Omniverse</a></footer>
 
 <script>
 (function () {
@@ -268,6 +292,7 @@ double? roundTrip = await session.PingAsync(bob);</pre>
     catch (e) {
       if (e.status !== 401) throw e;
       await newVisitor(m);
+      if (m === mode) { $('store-rows').replaceChildren(); storeNote('Nothing saved yet. Press Save to add your first entry, for example the key greeting with the value Hello, Holochain!'); }      // the old visitor's keys are gone, so the list must not still show them
       throw new Error('Your visitor session had ended, so you now have a new, empty one. Please try again.');
     }
   }
@@ -311,7 +336,7 @@ double? roundTrip = await session.PingAsync(bob);</pre>
     btn.replaceChildren(el('span', null, 'spin'), document.createTextNode(label));
     return Promise.resolve().then(work).finally(function () {
       btn.textContent = original; btn.classList.remove('busy'); btn.removeAttribute('aria-busy'); delete btn.dataset.busy;
-      if (btn.matches('.needs-start, #hn-run')) enable(); else btn.disabled = false;
+      if (btn.matches('.needs-start, #hn-run, #start')) enable(); else btn.disabled = false;
     });
   }
   // Waits for an answer. If it is slow because the service or the conductor is asleep, asks the status every 1.5 s and shows the stage and the seconds so far.
@@ -376,16 +401,16 @@ double? roundTrip = await session.PingAsync(bob);</pre>
     })());
   }
   function enable() {
-    $('start').hidden = !!mode.started; $('start').disabled = !mode.base || !!mode.starting;
+    $('start').hidden = !!mode.started; $('start').disabled = !mode.base || !!mode.starting || $('start').dataset.busy === 'yes';
     document.querySelectorAll('.needs-start, #hn-run').forEach(function (b) { b.disabled = !mode.started || b.dataset.busy === 'yes'; });
   }
   async function start() {
     var m = mode, done = startMode(m);
     say('start-err', ''); enable(); show(null, 'Starting...');
-    try { await done; if (m === mode) { enable(); await check(); await refreshStore(); refreshBoard(); } }
+    try { await done; if (m === mode) { enable(); await check(); await refreshStore(); await refreshBoard(); } }
     catch (e) { waitOff(false); if (m === mode) { enable(); show(false, 'The sandbox did not start'); fail('start-err', e, start); } }
   }
-  $('start').addEventListener('click', start);
+  $('start').addEventListener('click', function () { return withBusy($('start'), 'Starting...', start); });
 
   async function chooseMode(id) {
     mode = modes[id];
@@ -395,9 +420,9 @@ double? roundTrip = await session.PingAsync(bob);</pre>
     say('record-about', id === 'web4' ? 'HoloNET saves a record on Holochain. Then the WEB4 API reads the same record itself, with its own HoloOASIS provider.'
       : 'This only works in the "With WEB4" mode: in this one there is no WEB4 to read the record.');
     ['start-err', 'store-err', 'record-err', 'board-err', 'demo-err'].forEach(function (e) { say(e, ''); });
-    $('store-rows').replaceChildren(); $('store-empty').hidden = false; $('board-list').replaceChildren();
+    $('store-rows').replaceChildren(); storeNote(mode.started ? 'Loading your data...' : 'Press "Start the sandbox" to save your first entry.'); $('board-list').replaceChildren(); if (mode.started) boardNote('Loading the board...');
     show(null, 'Checking the sandbox...'); enable();
-    if (mode.started) { await check(); refreshStore().catch(function (e) { say('store-err', e.message); }); refreshBoard(); return; }
+    if (mode.started) { await check(); refreshStore().catch(function (e) { storeNote('Your data could not be loaded.'); fail('store-err', e, function () { refreshStore().catch(function (x) { fail('store-err', x); }); }); }); refreshBoard(); return; }
     if (mode.starting) { start(); return; }
     var m = mode;
     var st = await check();
@@ -406,6 +431,8 @@ double? roundTrip = await session.PingAsync(bob);</pre>
   document.querySelectorAll('#modes .chip').forEach(function (c) { c.addEventListener('click', function () { chooseMode(c.dataset.mode); }); });
 
   // ---- your data ----
+  function storeNote(text) { $('store-empty').hidden = false; $('store-empty').textContent = text; }
+  function boardNote(text) { $('board-list').replaceChildren(el('p', text, 'note')); }
   async function refreshStore() {
     var m = mode, items = await api('GET', 'data'), body = $('store-rows');
     if (m !== mode) return;
@@ -421,7 +448,7 @@ double? roundTrip = await session.PingAsync(bob);</pre>
       });
       td.appendChild(del); tr.appendChild(td); body.appendChild(tr);
     });
-    $('store-empty').hidden = items.length > 0;
+    if (items.length) $('store-empty').hidden = true; else storeNote('Nothing saved yet. Press Save to add your first entry, for example the key greeting with the value Hello, Holochain!');
   }
   function onSubmit(form, error, work, label) {
     $(form).addEventListener('submit', async function (ev) {
@@ -449,13 +476,14 @@ double? roundTrip = await session.PingAsync(bob);</pre>
   async function refreshBoard() {
     var m = mode;
     if (!m.started) return;
+    if (!$('board-list').children.length) boardNote('Loading the board...');
     try {
       var messages = await api('GET', 'board'), list = $('board-list');
       if (m !== mode) return;
       list.replaceChildren(); say('board-err', '');
       if (!messages.length) list.appendChild(el('p', 'No messages yet. Be the first.', 'note'));
       messages.forEach(function (m) { var d = el('div', null, 'msg'); d.appendChild(el('b', m.name)); d.appendChild(document.createTextNode(': ' + m.text)); list.appendChild(d); });
-    } catch (e) { fail('board-err', e, refreshBoard); }
+    } catch (e) { if ($('board-list').querySelector('.note')) $('board-list').replaceChildren(); fail('board-err', e, refreshBoard); }
   }
   onSubmit('board-form', 'board-err', async function () {
     await api('POST', 'board', { name: $('board-name').value, text: $('board-text').value }); $('board-text').value = ''; await refreshBoard();
@@ -576,7 +604,7 @@ double? roundTrip = await session.PingAsync(bob);</pre>
   function showResult(m, result) {
     var box = el('div'), h = result.host, table = el('table'), head = el('tr'), body = el('tbody'), thead = el('thead');
     box.dataset.mode = m.id;
-    box.appendChild(el('h3', m.name));
+    box.appendChild(el('h2', m.name, 'sub'));
     box.appendChild(el('p', h.processors + ' processors, ' + h.memoryMb + ' MB memory, region ' + h.region + ', Holochain ' + h.conductorVersion + ', HoloNET ' + h.holoNETVersion + '. Measured ' + new Date(result.measuredAt).toLocaleString() + '.', 'note'));
     ['Operation', 'p50', 'p95', 'Runs', 'Errors'].forEach(function (t) { head.appendChild(el('th', t)); });
     result.rows.forEach(function (row) {
@@ -588,22 +616,29 @@ double? roundTrip = await session.PingAsync(bob);</pre>
     if (result.problem) box.appendChild(el('p', 'HyperNET: ' + result.problem, 'err'));
     $('cmp-out').appendChild(box);
   }
-  $('cmp-run').addEventListener('click', async function () {
-    var btn = $('cmp-run'), problems = [], finished = 0; btn.disabled = true; say('cmp-err', ''); $('cmp-out').replaceChildren();
+  $('cmp-run').addEventListener('click', function () { return withBusy($('cmp-run'), 'Measuring...', async function () {
+    var problems = [], finished = 0, began = Date.now(), stageText = '', ticker = setInterval(paint, 500);
+    function paint() { say('cmp-state', stageText + ' ' + Math.round((Date.now() - began) / 1000) + ' s'); }
+    say('cmp-err', ''); $('cmp-out').replaceChildren();
     for (var m of [modes.web4, modes.standalone]) {      // one after the other, so they don't share this browser's connection
-      try { showResult(m, await measure(m, function (what) { say('cmp-state', m.name + ': ' + what + '...'); })); finished++; }
+      try { showResult(m, await measure(m, function (what) { stageText = m.name + ': ' + what + '...'; paint(); })); finished++; }
       catch (e) { problems.push(m.name + ': ' + e.message); say('cmp-err', problems.join(' ')); }
     }
+    clearInterval(ticker);
     say('cmp-state', finished === 2 ? 'Done. Both modes were measured, one after the other.' : finished ? 'Only one mode could be measured, so there is nothing to compare it with yet.' : 'Neither mode could be measured.');
-    btn.disabled = false; enable(); check();
-  });
+    check();
+  }); });
 
   // ---- tabs and settings ----
+  // A box that scrolls can be reached with the keyboard; one whose content fits is not a control, so it is left out of the tab order.
+  function syncScroll() { document.querySelectorAll('.scroll').forEach(function (b) { b.tabIndex = b.scrollHeight > b.clientHeight + 1 ? 0 : -1; }); }
+  var scrollWatch = new MutationObserver(syncScroll); window.addEventListener('resize', syncScroll);
+  document.querySelectorAll('.scroll').forEach(function (b) { scrollWatch.observe(b, { childList: true, subtree: true, characterData: true }); });
   var tabs = ['store', 'board', 'demos', 'hypernet', 'compare'];
   tabs.forEach(function (t) {
     $('tab-' + t).addEventListener('click', function () {
       tabs.forEach(function (o) { $('tab-' + o).setAttribute('aria-selected', String(o === t)); $('panel-' + o).hidden = o !== t; });
-      if (t === 'board') refreshBoard();
+      syncScroll(); if (t === 'board') refreshBoard();
     });
   });
   $('api-base').value = LOCAL.test(modes.standalone.base) ? modes.standalone.base : '';

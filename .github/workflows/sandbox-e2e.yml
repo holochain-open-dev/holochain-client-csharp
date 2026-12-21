@@ -4,6 +4,11 @@ name: Sandbox E2E
 # (the dev sandbox service for Standalone mode, dev WEB4 for With WEB4 mode). Test mode only: throwaway visitors the sandbox creates itself.
 on:
   workflow_dispatch:
+    inputs:
+      approve:
+        description: 'Approve the screens: re-take the baselines on this runner and build the review gallery. Download the approved-ui artifact and commit it (tests/e2e/__screenshots__ and tests/e2e/gallery).'
+        type: boolean
+        default: false
   pull_request:
     paths:
       - 'sandbox/HoloNET.Sandbox/**'
@@ -36,7 +41,24 @@ jobs:
           cache-dependency-path: sandbox/HoloNET.Sandbox.E2E/package-lock.json
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npx playwright test
+      - name: Run the tests against the approved baselines
+        if: ${{ !inputs.approve }}
+        run: npx playwright test
+      - name: Approved run, re-take the baselines (stage 1 tests run too and must pass)
+        if: ${{ inputs.approve }}
+        run: npx playwright test --update-snapshots
+      - name: Build the review gallery
+        if: ${{ inputs.approve }}
+        run: node scripts/build-gallery.mjs linux
+      - name: Keep the approved baselines and gallery to commit
+        if: ${{ inputs.approve }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: approved-ui
+          path: |
+            sandbox/HoloNET.Sandbox.E2E/tests/e2e/__screenshots__/*-linux.png
+            sandbox/HoloNET.Sandbox.E2E/tests/e2e/gallery/index.html
+          retention-days: 7
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

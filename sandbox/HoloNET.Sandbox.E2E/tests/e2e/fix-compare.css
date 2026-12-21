@@ -1,0 +1,2 @@
+/* The comparison table's height depends on what was measured, so the baseline gives it a fixed box (its content is masked; the gallery shows it as it was). */
+#cmp-out { height: 1100px; overflow: hidden; }

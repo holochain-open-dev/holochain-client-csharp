@@ -1,0 +1,2 @@
+/* Whether the "waking" panel shows on a real-backend screen depends on whether the conductor was asleep, so the baseline leaves it out there. */
+#wait { display: none !important; }
