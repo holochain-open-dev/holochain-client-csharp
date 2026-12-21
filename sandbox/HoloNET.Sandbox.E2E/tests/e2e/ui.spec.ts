@@ -34,7 +34,7 @@ async function shot(page: Page, mode: ModeId, id: string) {
   await page.screenshot({ path: `.gallery-shots/${screenKey(mode, id)}.png`, fullPage: true, animations: 'disabled', caret: 'hide' });
   await expect.soft(page).toHaveScreenshot(`${screenKey(mode, id)}.png`, {
     fullPage: true, animations: 'disabled', caret: 'hide', maxDiffPixelRatio: 0.01,
-    stylePath: /^start-(waking|conductor)/.test(id) ? undefined : /^compare-(running|done)/.test(id) ? ['tests/e2e/hide-wait.css', 'tests/e2e/fix-compare.css'] : 'tests/e2e/hide-wait.css',      // the screens about the wait panel are stubbed, so they keep it
+    stylePath: /^start-(waking|conductor)/.test(id) ? undefined : /^compare-(running|done)/.test(id) ? ['tests/e2e/hide-wait.css', 'tests/e2e/fix-compare.css'] : /^hypernet-(running|finished)/.test(id) ? ['tests/e2e/hide-wait.css', 'tests/e2e/fix-hypernet.css'] : 'tests/e2e/hide-wait.css',      // the screens about the wait panel are stubbed, so they keep it
     // What the real backends fill in differently every time: output, figures, times, other visitors' messages. Their boxes are still checked and shown.
     mask: ['#wait-secs', '#record-out', '#demo-out', '#hn-figures', '#hn-messages', '#hn-log', '#zone', '#board-list', '#cmp-out', '#cmp-state'].map(s => page.locator(s)),
   });
@@ -142,10 +142,13 @@ for (const mode of ['web4', 'standalone'] as ModeId[]) {
       await gate.release();
       await expect(page.locator('#board-list .msg', { hasText: 'A message from the UI run' }).first()).toBeVisible();
       await shot(page, mode, 'board-with-message');
-      await failFirst(page, /\/holonet\/board$/, 'GET');
+      // The network is down for every board read until Retry, so a read the page starts on its own cannot clear the error while it is looked at.
+      let down = true;
+      await page.route(/\/holonet\/board$/, route => (down && route.request().method() === 'GET' ? route.abort('failed') : route.fallback()));
       await page.locator('#board-refresh').click();
       await expect(page.locator('#board-err .retry')).toBeVisible();
       await shot(page, mode, 'board-error');
+      down = false;
       await page.locator('#board-err .retry').click();
       await expect(page.locator('#board-err')).toBeEmpty();
       await page.unroute(/\/holonet\/board$/);

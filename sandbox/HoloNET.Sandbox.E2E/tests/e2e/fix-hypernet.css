@@ -1,0 +1,2 @@
+/* How many figure rows and log lines have arrived depends on timing, so the baseline gives the results column a fixed box (its content is masked; the gallery shows it as it was). */
+.live > div { height: 600px; overflow: hidden; }
