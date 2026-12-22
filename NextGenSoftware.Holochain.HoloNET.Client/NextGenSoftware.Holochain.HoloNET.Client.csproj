@@ -203,7 +203,6 @@ Full changelog: https://github.com/holochain-open-dev/holochain-client-csharp/bl
     <PackageReference Include="MessagePack" Version="2.5.303" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.2" />
     <PackageReference Include="Nito.AsyncEx.Context" Version="5.1.2" />
-    <PackageReference Include="YamlDotNet" Version="13.7.1" />
   </ItemGroup>
 
   <ItemGroup>
