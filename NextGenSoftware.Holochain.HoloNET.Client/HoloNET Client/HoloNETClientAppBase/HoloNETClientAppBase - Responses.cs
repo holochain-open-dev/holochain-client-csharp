@@ -1203,15 +1203,15 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             string id = zomeFunctionCallBackArgs.Id ?? "";
             _callbackLookup.TryGetValue(id, out ZomeFunctionCallBack callback);
             _taskCompletionZomeCallBack.TryGetValue(id, out TaskCompletionSource<ZomeFunctionCallBackEventArgs> completion);
-            bool cache = _cacheZomeReturnDataLookup.TryGetValue(id, out bool cacheFlag) && cacheFlag;
+            _cacheZomeReturnDataLookup.TryGetValue(id, out string cacheKey);
 
             ForgetZomeCall(id);
             if (completion != null && _taskCompletionZomeCallBack.TryGetValue(id, out var current) && current == completion)
                 _taskCompletionZomeCallBack.Remove(id);
 
             // If the zome call requested for this to be cached then stick it in the cache.
-            if (cache)
-                _zomeReturnDataLookup[id] = zomeFunctionCallBackArgs;
+            if (cacheKey != null && !zomeFunctionCallBackArgs.IsError)
+                _zomeReturnDataLookup[cacheKey] = zomeFunctionCallBackArgs;
 
             callback?.DynamicInvoke(this, zomeFunctionCallBackArgs);
             completion?.TrySetResult(zomeFunctionCallBackArgs);

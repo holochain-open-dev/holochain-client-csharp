@@ -244,6 +244,9 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
             Assert.False(first.IsError, first.Message);
             Assert.False(second.IsError, second.Message);
             Assert.Equal(1, calls);
+            await app.CallZomeFunctionAsync("987654", "oasis", "fn", new { x = 2 }, true, true, (Type)null);
+            await app.CallZomeFunctionAsync("987654", "oasis", "other_fn", new { x = 1 }, true, true, (Type)null);
+            Assert.Equal(3, calls);
             app.ClearCache();
             await app.DisconnectAsync();
         }

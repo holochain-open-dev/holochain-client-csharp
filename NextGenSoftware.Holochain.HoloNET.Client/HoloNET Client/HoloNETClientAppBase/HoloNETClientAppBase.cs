@@ -59,7 +59,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         private RequestLookup<dynamic> _entryDataObjectLookup = new RequestLookup<dynamic>();
         private RequestLookup<ZomeFunctionCallBack> _callbackLookup = new RequestLookup<ZomeFunctionCallBack>();
         private RequestLookup<ZomeFunctionCallBackEventArgs> _zomeReturnDataLookup = new RequestLookup<ZomeFunctionCallBackEventArgs>();
-        private RequestLookup<bool> _cacheZomeReturnDataLookup = new RequestLookup<bool>();
+        private RequestLookup<string> _cacheZomeReturnDataLookup = new RequestLookup<string>(); // call id to the cache key its result is stored under
         private RequestLookup<TaskCompletionSource<AgentPubKeyDnaHash>> _taskCompletionAgentPubKeyAndDnaHashRetrieved = new RequestLookup<TaskCompletionSource<AgentPubKeyDnaHash>>();
         private RequestLookup<TaskCompletionSource<AppInfoCallBackEventArgs>> _taskCompletionAppInfoRetrieved = new RequestLookup<TaskCompletionSource<AppInfoCallBackEventArgs>>();
         private RequestLookup<TaskCompletionSource<ZomeFunctionCallBackEventArgs>> _taskCompletionZomeCallBack = new RequestLookup<TaskCompletionSource<ZomeFunctionCallBackEventArgs>>();

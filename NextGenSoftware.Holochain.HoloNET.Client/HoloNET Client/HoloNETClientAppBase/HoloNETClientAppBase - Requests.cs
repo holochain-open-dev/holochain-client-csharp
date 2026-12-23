@@ -710,21 +710,27 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 
                 Logger.Log($"Calling Zome Function {function} on Zome {zome} with Id {id} On Holochain Conductor...", LogType.Info, true);
 
-                _cacheZomeReturnDataLookup[id] = cachReturnData;
+                // A result is cached for this call: the same id, zome, function and arguments. Reusing an id for a different call asks the conductor.
+                string cacheKey = cachReturnData ? string.Join("|", id, zome, function, Convert.ToBase64String(MessagePack.MessagePackSerializer.Serialize(paramsObject))) : null;
+
+                if (cachReturnData)
+                    _cacheZomeReturnDataLookup[id] = cacheKey;
+                else
+                    _cacheZomeReturnDataLookup.Remove(id);
 
                 if (cachReturnData)
                 {
-                    if (_zomeReturnDataLookup.ContainsKey(id))
+                    if (_zomeReturnDataLookup.ContainsKey(cacheKey))
                     {
                         Logger.Log("Caching Enabled so returning data from cache...", LogType.Info);
-                        Logger.Log(string.Concat("Id: ", _zomeReturnDataLookup[id].Id, ", Zome: ", _zomeReturnDataLookup[id].Zome, ", Zome Function: ", _zomeReturnDataLookup[id].ZomeFunction, ", Raw Zome Return Data: ", _zomeReturnDataLookup[id].RawZomeReturnData, ", Zome Return Data: ", _zomeReturnDataLookup[id].ZomeReturnData, ", JSON Raw Data: ", _zomeReturnDataLookup[id].RawJSONData), LogType.Info);
-                        //Logger.Log(string.Concat("Id: ", _zomeReturnDataLookup[id].Id, ", Zome: ", _zomeReturnDataLookup[id].Zome, ", Zome Function: ", _zomeReturnDataLookup[id].ZomeFunction, ", Is Zome Call Successful: ", _zomeReturnDataLookup[id].IsCallSuccessful ? "True" : "False", ", Raw Zome Return Data: ", _zomeReturnDataLookup[id].RawZomeReturnData, ", Zome Return Data: ", _zomeReturnDataLookup[id].ZomeReturnData, ", JSON Raw Data: ", _zomeReturnDataLookup[id].RawJSONData), LogType.Info);
+                        Logger.Log(string.Concat("Id: ", _zomeReturnDataLookup[cacheKey].Id, ", Zome: ", _zomeReturnDataLookup[cacheKey].Zome, ", Zome Function: ", _zomeReturnDataLookup[cacheKey].ZomeFunction, ", Raw Zome Return Data: ", _zomeReturnDataLookup[cacheKey].RawZomeReturnData, ", Zome Return Data: ", _zomeReturnDataLookup[cacheKey].ZomeReturnData, ", JSON Raw Data: ", _zomeReturnDataLookup[cacheKey].RawJSONData), LogType.Info);
+                        //Logger.Log(string.Concat("Id: ", _zomeReturnDataLookup[cacheKey].Id, ", Zome: ", _zomeReturnDataLookup[cacheKey].Zome, ", Zome Function: ", _zomeReturnDataLookup[cacheKey].ZomeFunction, ", Is Zome Call Successful: ", _zomeReturnDataLookup[cacheKey].IsCallSuccessful ? "True" : "False", ", Raw Zome Return Data: ", _zomeReturnDataLookup[cacheKey].RawZomeReturnData, ", Zome Return Data: ", _zomeReturnDataLookup[cacheKey].ZomeReturnData, ", JSON Raw Data: ", _zomeReturnDataLookup[cacheKey].RawJSONData), LogType.Info);
 
                         if (callback != null)
-                            callback.DynamicInvoke(this, _zomeReturnDataLookup[id]);
+                            callback.DynamicInvoke(this, _zomeReturnDataLookup[cacheKey]);
 
-                        OnZomeFunctionCallBack?.Invoke(this, _zomeReturnDataLookup[id]);
-                        _taskCompletionZomeCallBack[id].TrySetResult(_zomeReturnDataLookup[id]);
+                        OnZomeFunctionCallBack?.Invoke(this, _zomeReturnDataLookup[cacheKey]);
+                        _taskCompletionZomeCallBack[id].TrySetResult(_zomeReturnDataLookup[cacheKey]);
 
                         Task<ZomeFunctionCallBackEventArgs> returnValue = _taskCompletionZomeCallBack[id].Task;
                         _taskCompletionZomeCallBack.Remove(id);
