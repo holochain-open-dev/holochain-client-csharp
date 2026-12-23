@@ -172,7 +172,9 @@ for (const mode of ['web4', 'standalone'] as ModeId[]) {
       await expect.poll(gate.held).toBe(true);
       await shot(page, mode, 'demo-running');
       await gate.release();
-      await expect(page.locator('#demo-out')).toHaveText(/shared score = 9001/, { timeout: 120_000 });
+      await expect(page.locator('#demo-out')).not.toHaveText('Running on the conductor...', { timeout: 120_000 });
+      await expect(page.locator('#demo-err'), 'the demo run reported no error').toBeEmpty();      // so a failure names what the page was told
+      await expect(page.locator('#demo-out')).toHaveText(/shared score = 9001/);
       await shot(page, mode, 'demo-result');
       await failFirst(page, /\/holonet\/demos\/api$/, 'POST');
       await page.locator('#demo-run').click();
@@ -228,7 +230,9 @@ test.describe('UI: compare and your own sandbox', () => {
     await expectBusy(page, '#cmp-run', /Measuring\.\.\./);
     await expect(page.locator('#cmp-state')).toHaveText(/^(With WEB4|Standalone): .* \d+ s$/);
     await shot(page, 'web4', 'compare-running');
-    await expect(page.locator('#cmp-state')).toHaveText('Done. Both modes were measured, one after the other.', { timeout: 9 * 60_000 });
+    await expect(page.locator('#cmp-state')).toHaveText(/^(Done|Only one|Neither)/, { timeout: 9 * 60_000 });
+    await expect(page.locator('#cmp-err'), 'both modes were measured').toBeEmpty();      // names the mode and the error when one could not be
+    await expect(page.locator('#cmp-state')).toHaveText('Done. Both modes were measured, one after the other.');
     await expect(page.locator('#cmp-out [data-mode]')).toHaveCount(2);
     await shot(page, 'web4', 'compare-done');
     await context.close();
