@@ -695,7 +695,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                     else if (_entryDataObjectLookup.ContainsKey(id) && _entryDataObjectLookup[id] != null)
                         record.EntryDataObject = MapEntryDataObject(_entryDataObjectLookup[id], keyValuePairs);
 
-                    Logger.Log($"Decoded Data:\n{keyValuePairsAsString}", LogType.Info);
+                    Logger.Log($"Decoded {keyValuePairs.Count} fields.", LogType.Info);
 
                     zomeFunctionCallBackArgs.RawZomeReturnData = rawAppResponseData;
                     zomeFunctionCallBackArgs.KeyValuePair = keyValuePairs;

@@ -226,6 +226,36 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
         }
 
         [Fact]
+        public async Task ZomeReplies_AreLoggedWithoutTheirContents()
+        {
+            var (adminFake, admin) = await ConnectAdmin();
+            using (adminFake)
+            {
+                adminFake.Respond = (t, v) => FakeConductor.Ok("zome_call_capability_granted", null);
+                await admin.AuthorizeSigningCredentialsAndGrantZomeCallCapabilityAsync(new[] { Dna(), Agent() }, CapGrantAccessType.Unrestricted, Data.Admin.Requests.Objects.GrantedFunctionsType.All, null);
+                await admin.DisconnectAsync();
+            }
+            using var fake = new FakeConductor();
+            var app = await FakeConductorAppErrorTests.ConnectApp(fake);
+            var log = new RecordingLogProvider();
+            app.Logger.AddLogProvider(log);
+            fake.Respond = (t, v) => FakeConductor.Ok("zome_called", MessagePack.MessagePackSerializer.Serialize(FakeConductorZomeCallTests.Record(FakeConductorZomeCallTests.EntryFields())));
+            var result = await app.CallZomeFunctionAsync("987654", "oasis", "fn", new { x = 1 }, true, false, (Type)null);
+            Assert.False(result.IsError, result.Message);
+            Assert.NotEmpty(log.Messages);
+            Assert.DoesNotContain(log.Messages, m => m.Contains("Ada") || m.Contains("1815-12-10"));
+            await app.DisconnectAsync();
+        }
+
+        private sealed class RecordingLogProvider : NextGenSoftware.Logging.ILogProvider
+        {
+            public System.Collections.Concurrent.ConcurrentQueue<string> Messages { get; } = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            public void Log(string message, NextGenSoftware.Logging.LogType type, bool logToFile = true, bool logToConsole = true, bool showWorkingAnimation = false, bool logOnNewLine = true, bool insertExtraNewLineAfterLogMessage = false, int? indentLogMessagesBy = 1, bool nextMessageOnSameLine = false) => Messages.Enqueue(message);
+            public void Log(string message, NextGenSoftware.Logging.LogType type, bool logToFile = true, bool logToConsole = true, ConsoleColor consoleColour = ConsoleColor.White, bool showWorkingAnimation = false, bool logOnNewLine = true, bool insertExtraNewLineAfterLogMessage = false, int? indentLogMessagesBy = 1, bool nextMessageOnSameLine = false) => Messages.Enqueue(message);
+            public void Shutdown() { }
+        }
+
+        [Fact]
         public async Task CachedZomeResults_AreReturnedFromTheCacheOnTheSecondCall()
         {
             var (adminFake, admin) = await ConnectAdmin();
