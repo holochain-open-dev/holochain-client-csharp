@@ -71,6 +71,20 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
             return path;
         }
 
+        [Fact]
+        public async Task ConnectingTwice_ReportsTheOpenConnection_AndLeavesNoConnectingFlag()
+        {
+            var (fake, admin) = await ConnectAdmin();
+            using (fake)
+            {
+                var again = await admin.ConnectAsync(fake.Uri);
+
+                Assert.True(again.IsConnected, again.Message);
+                Assert.False(admin.IsConnecting);
+                await admin.DisconnectAsync();
+            }
+        }
+
         [Theory]
         [InlineData(false, false)]
         [InlineData(true, false)]

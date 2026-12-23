@@ -549,6 +549,14 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                     return result;
                 }
 
+                if (WebSocket.State == WebSocketState.Open)
+                {
+                    result.IsConnected = true;
+                    result.Message = "HoloNET Is Already Connected.";
+                    result.IsWarning = true;
+                    return result;
+                }
+
                 IsConnecting = true;
 
                 //if ((string.IsNullOrEmpty(holochainConductorURI) && EndPoint == null) || (EndPoint != null && !EndPoint.IsUnc))
@@ -605,7 +613,12 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                 result.IsError = true;
                 result.Message = $"Error occurred in HoloNETClient.Connect method connecting to {WebSocket.EndPoint}. Reason: {e.Message}";
                 HandleError(string.Concat("Error occurred in HoloNETClient.Connect method connecting to ", WebSocket.EndPoint), e);
+                IsConnecting = false;
             }
+
+            // With call back events the OnConnected, OnError or OnDisconnected handler clears the flag instead.
+            if (connectedCallBackMode == ConnectedCallBackMode.WaitForHolochainConductorToConnect)
+                IsConnecting = false;
 
             return result;
         }
@@ -653,7 +666,6 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                 string fullPathToEmbeddedHCToolBinary = string.Concat(Directory.GetCurrentDirectory(), "\\HolochainBinaries\\hc.exe");
 
                 OnHolochainConductorStarting?.Invoke(this, new HolochainConductorStartingEventArgs());
-                _conductorProcess = new Process();
 
                 if (string.IsNullOrEmpty(HoloNETDNA.FullPathToExternalHolochainConductorBinary) && HoloNETDNA.HolochainConductorMode == HolochainConductorModeEnum.UseExternal && HoloNETDNA.HolochainConductorToUse == HolochainConductorEnum.HolochainProductionConductor)
                     throw new ArgumentNullException("FullPathToExternalHolochainConductorBinary", "When HolochainConductorMode is set to 'UseExternal' and HolochainConductorToUse is set to 'HolochainProductionConductor', FullPathToExternalHolochainConductorBinary cannot be empty.");
@@ -814,6 +826,8 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                 if (!HoloNETDNA.OnlyAllowOneHolochainConductorToRunAtATime || !conductorAlreadyRunning)
                 {
                     Logger.Log("Starting Holochain Conductor...", LogType.Info, true);
+                    // Only set when HoloNET starts one, so that shutting down leaves a conductor it shares alone.
+                    _conductorProcess = new Process();
 
                     if (HoloNETDNA.HolochainConductorToUse == HolochainConductorEnum.HcDevTool)
                     {
@@ -867,6 +881,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                         {
                             // No config: holochain --create-config failed.
                             ReportError($"Error in HoloNETClient.StartConductor: no conductor config at {HoloNETDNA.HolochainConductorConfigPath}, so the conductor was not started.");
+                            _conductorProcess = null;
                             return;
                         }
                     }
