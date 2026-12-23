@@ -72,9 +72,10 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
         }
 
         [Theory]
-        [InlineData(false)]
-        [InlineData(true)]
-        public async Task InstallEnableSignAttachAndConnect_FullFlow(bool alreadyInstalled)
+        [InlineData(false, false)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public async Task InstallEnableSignAttachAndConnect_FullFlow(bool alreadyInstalled, bool reinstall)
         {
             var (fake, admin) = await ConnectAdmin();
             using (fake)
@@ -83,14 +84,14 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
                 string happ = HappFile();
                 try
                 {
-                    var r = await admin.InstallEnableSignAttachAndConnectToHappAsync("flow-app", happ, "oasis");
+                    var r = await admin.InstallEnableSignAttachAndConnectToHappAsync("flow-app", happ, "oasis", uninstallhAppIfAlreadyInstalled: reinstall);
                     Assert.True(r.IsSuccess, r.Message);
                     Assert.True(r.IsAppConnected, r.Message);
                     Assert.Equal(CellInfoType.Provisioned, r.CellType);
                     Assert.Equal(Dna(), r.CellId[0]);
                     Assert.Equal(fake.Port, (int)r.AttachedOnPort);
                     Assert.Contains(fake.Requests, q => q.Type == "issue_app_authentication_token");
-                    Assert.Equal(alreadyInstalled, fake.Requests.Any(q => q.Type == "uninstall_app"));
+                    Assert.Equal(reinstall, fake.Requests.Any(q => q.Type == "uninstall_app"));
                     await r.HoloNETClientAppAgent.DisconnectAsync();
                 }
                 finally { File.Delete(happ); }
@@ -116,7 +117,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
                 string happ = HappFile();
                 try
                 {
-                    var r = await admin.InstallEnableSignAttachAndConnectToHappAsync("flow-app", happ, "oasis");
+                    var r = await admin.InstallEnableSignAttachAndConnectToHappAsync("flow-app", happ, "oasis", uninstallhAppIfAlreadyInstalled: true);
                     if (failingStep == "uninstall_app")
                         Assert.True(r.IsSuccess, "a failed uninstall of the old copy is only logged: " + r.Message);
                     else
