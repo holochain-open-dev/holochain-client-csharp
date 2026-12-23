@@ -5,6 +5,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { chromium } from '@playwright/test';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', 'tests', 'e2e');
 const platform = process.argv[2] ?? 'linux';
@@ -15,6 +16,16 @@ const modeName = { web4: 'With WEB4', standalone: 'Standalone' };
 const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 const shots = join(root, '..', '..', '.gallery-shots');
+// As PNGs the nine projects make a page over GitHub's 100 MB file limit, so each picture is re-encoded to WebP, at full size, by the browser.
+const browser = await chromium.launch(), encoder = await browser.newPage();
+const webp = file => encoder.evaluate(async png => {
+  const image = new Image(); image.src = 'data:image/png;base64,' + png; await image.decode();
+  const canvas = document.createElement('canvas'); canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
+  canvas.getContext('2d').drawImage(image, 0, 0);
+  const url = canvas.toDataURL('image/webp', 0.85);
+  if (!url.startsWith('data:image/webp;')) throw new Error('the picture could not be encoded as WebP');
+  return url;
+}, readFileSync(file).toString('base64'));
 const cards = [], missing = [];
 for (const [engine, engineName] of engines) for (const [size, sizeName] of sizes) for (const s of screens) for (const mode of s.modes) {
   const project = `${engine}-${size}`, file = join(shots, `${mode}--${s.id}-${project}.png`), baseline = join(root, '__screenshots__', `${mode}--${s.id}-${project}-${platform}.png`);
@@ -24,9 +35,10 @@ for (const [engine, engineName] of engines) for (const [size, sizeName] of sizes
   <h2>${esc(s.title)}</h2>
   <p class="meta"><span class="tag">${modeName[mode]}</span><span class="tag">${sizeName}</span><span class="tag">${engineName}</span></p>
   <p>${esc(s.how)}</p>
-  <a class="thumb" href="#${id}"><img loading="lazy" alt="${esc(label)}" src="data:image/png;base64,${readFileSync(file).toString('base64')}"></a>
+  <a class="thumb" href="#${id}"><img loading="lazy" alt="${esc(label)}" src="${await webp(file)}"></a>
 </article>`);
 }
+await browser.close();
 if (missing.length) { console.error('Missing screenshot or approved baseline for:\n' + missing.join('\n')); process.exit(1); }
 
 const total = sizes.length * engines.length * screens.reduce((n, s) => n + s.modes.length, 0), when = new Date().toISOString().slice(0, 10);

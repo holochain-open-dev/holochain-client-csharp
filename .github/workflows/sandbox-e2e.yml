@@ -87,6 +87,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: sandbox/HoloNET.Sandbox.E2E/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium   # encodes the gallery pictures
       - uses: actions/download-artifact@v4
         with:
           pattern: approved-*
