@@ -6,6 +6,7 @@
 - Fixed: disconnecting a client that shares an already running conductor no longer stops it.
 - Fixed: a second connect call, or a failed one, no longer leaves the client stuck as "already connecting".
 - Fixed: admin calls, app calls and the wait for zome calls now end with an error after `NetworkConfig.RequestTimeoutS` (60 seconds by default; 15 times that for installs) instead of waiting for ever.
+- Fixed: decoding a returned entry took time and memory that grew with the square of its size.
 - The Holochain conductor is started directly with an argument list on every system, not through a command shell.
 
 ## v4.6.6 - 2026-12-14 (HyperNET: tested end to end)

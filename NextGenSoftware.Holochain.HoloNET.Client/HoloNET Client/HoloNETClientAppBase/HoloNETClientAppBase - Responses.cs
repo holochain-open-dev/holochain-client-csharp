@@ -1021,12 +1021,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                         {
                             if (key == "entry")
                             {
-                                string byteString = "";
-
-                                for (int i = 0; i < bytes.Length; i++)
-                                    byteString = string.Concat(byteString, bytes[i], ",");
-
-                                byteString = byteString.Substring(0, byteString.Length - 1);
+                                string byteString = string.Join(",", bytes);
 
                                 Dictionary<object, object> entry = MessagePackSerializer.Deserialize<Dictionary<object, object>>(bytes, options);
                                 Dictionary<string, object> decodedEntry = new Dictionary<string, object>();
