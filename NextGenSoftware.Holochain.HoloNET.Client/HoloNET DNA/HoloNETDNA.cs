@@ -211,7 +211,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         public ConsoleColor ErrorColour { get; set; } = ConsoleColor.Red;
 
         /// <summary>
-        /// Set this to true (default) if you wish HoloNET to log a log file. NOTE: This is only relevant if the built-in DefaultLogger is used.
+        /// Set this to true (default false) if you wish HoloNET to log to a log file. NOTE: This is only relevant if the built-in DefaultLogger is used.
         /// </summary>
         public bool LogToFile { get; set; } = false;
 
