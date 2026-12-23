@@ -324,7 +324,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             if (response != null && response.type != null && response.type.ToUpper() == "SIGNAL")
                 RaiseSignalReceivedEvent(ProcessResponeError<SignalCallBackEventArgs>(response, dataReceivedEventArgs, "Signal", msg));
 
-            if (response != null && response.id > 0 && TryGetRequestType(response.id.ToString(), out HoloNETRequestType requestType))
+            if (response != null && response.id > 0 && TakeRequestType(response.id.ToString(), out HoloNETRequestType requestType))
             {
                 switch (requestType)
                 {
@@ -1205,16 +1205,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             _taskCompletionZomeCallBack.TryGetValue(id, out TaskCompletionSource<ZomeFunctionCallBackEventArgs> completion);
             bool cache = _cacheZomeReturnDataLookup.TryGetValue(id, out bool cacheFlag) && cacheFlag;
 
-            lock (_requestsLock)
-            {
-                _zomeLookup.Remove(id);
-                _funcLookup.Remove(id);
-            }
-
-            _callbackLookup.Remove(id);
-            _entryDataObjectTypeLookup.Remove(id);
-            _entryDataObjectLookup.Remove(id);
-            _cacheZomeReturnDataLookup.Remove(id);
+            ForgetZomeCall(id);
             if (completion != null && _taskCompletionZomeCallBack.TryGetValue(id, out var current) && current == completion)
                 _taskCompletionZomeCallBack.Remove(id);
 
@@ -1392,6 +1383,22 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             ReadyForZomeCallsEventArgs eventArgs = new ReadyForZomeCallsEventArgs(EndPoint, HoloNETDNA.DnaHash, HoloNETDNA.AgentPubKey);
             OnReadyForZomeCalls?.Invoke(this, eventArgs);
             _taskCompletionReadyForZomeCalls.TrySetResult(eventArgs);
+        }
+
+        /// <summary>Removes what was kept to handle one zome call's reply.</summary>
+        private void ForgetZomeCall(string id)
+        {
+            lock (_requestsLock)
+            {
+                _zomeLookup.Remove(id);
+                _funcLookup.Remove(id);
+                _requestTypeLookup.Remove(id);
+            }
+
+            _callbackLookup.Remove(id);
+            _entryDataObjectTypeLookup.Remove(id);
+            _entryDataObjectLookup.Remove(id);
+            _cacheZomeReturnDataLookup.Remove(id);
         }
     }
 }

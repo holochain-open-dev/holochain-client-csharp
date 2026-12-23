@@ -820,6 +820,8 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                                 string timeoutMsg = $"Zome call to {zome}.{function} (Id: {id}) timed out after {timeoutSeconds} seconds.";
                                 HandleError(timeoutMsg, null);
                                 _taskCompletionZomeCallBack.Remove(id);
+                                ForgetZomeCall(id);
+                                UntrackPendingCall(id);
                                 return new ZomeFunctionCallBackEventArgs() { EndPoint = EndPoint, Id = id, Zome = zome, ZomeFunction = function, IsError = true, Message = timeoutMsg };
                             }
                         }

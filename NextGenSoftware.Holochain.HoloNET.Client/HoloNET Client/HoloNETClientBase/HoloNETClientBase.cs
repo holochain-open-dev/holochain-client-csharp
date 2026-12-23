@@ -247,6 +247,13 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         protected static System.Collections.Concurrent.ConcurrentDictionary<string, SigningCredentials> _signingCredentialsForCell = new System.Collections.Concurrent.ConcurrentDictionary<string, SigningCredentials>();
         protected Dictionary<string, HoloNETRequestType> _requestTypeLookup = new Dictionary<string, HoloNETRequestType>();
 
+        /// <summary>Like <see cref="TryGetRequestType"/>, for the last handler of a reply: the record is removed so the table does not grow.</summary>
+        private protected bool TakeRequestType(string id, out HoloNETRequestType requestType)
+        {
+            lock (_requestsLock)
+                return _requestTypeLookup.Remove(id, out requestType);
+        }
+
         private protected bool TryGetRequestType(string id, out HoloNETRequestType requestType)
         {
             lock (_requestsLock)
@@ -1524,7 +1531,10 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             try
             {
                 lock (_requestsLock)
+                {
                     _pendingRequests.Clear();
+                    _requestTypeLookup.Clear();
+                }
 
                 //We need to dispose and nullify the socket in case we want to use it to connect again later.
                 //if (WebSocket.ClientWebSocket != null)

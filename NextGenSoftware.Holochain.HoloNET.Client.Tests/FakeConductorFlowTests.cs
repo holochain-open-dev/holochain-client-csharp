@@ -102,6 +102,13 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
 
                     Assert.True(reply.IsError);
                     Assert.Contains("did not answer", reply.Message);
+
+                    // An answered call leaves no record of itself behind.
+                    fake.Respond = (type, value) => FakeConductor.Ok("apps_listed", Array.Empty<object>());
+                    var table = (System.Collections.IDictionary)typeof(HoloNETClientBase).GetField("_requestTypeLookup", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(admin);
+                    var before = table.Count;
+                    Assert.False((await admin.ListAppsAsync(AppStatusFilter.All)).IsError);
+                    Assert.Equal(before, table.Count);
                 }
                 finally
                 {
