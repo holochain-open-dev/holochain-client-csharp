@@ -60,6 +60,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: approved-${{ matrix.engine }}-${{ matrix.size }}
+          include-hidden-files: true   # .gallery-shots is a dot folder, and is what the gallery is built from
           path: |
             sandbox/HoloNET.Sandbox.E2E/tests/e2e/__screenshots__/*-${{ matrix.engine }}-${{ matrix.size }}-linux.png
             sandbox/HoloNET.Sandbox.E2E/.gallery-shots/*.png
