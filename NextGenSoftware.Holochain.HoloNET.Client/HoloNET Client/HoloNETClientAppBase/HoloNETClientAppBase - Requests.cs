@@ -1557,6 +1557,11 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             if (conductorResponseCallBackMode == ConductorResponseCallBackMode.WaitForHolochainConductorResponse)
             {
                 //Task<T> returnValue = taskCompletionCallBack[id].Task;
+                TimeSpan limit = ReplyTimeLimit(holochainConductorFunctionName);
+
+                if (!await CompletesWithinAsync(returnValue, limit))
+                    FailPendingCall(id, $"The conductor did not answer {holochainConductorFunctionName} within {limit.TotalSeconds} seconds.");
+
                 T result = await returnValue;
                 UntrackPendingCall(id);
                 return result;

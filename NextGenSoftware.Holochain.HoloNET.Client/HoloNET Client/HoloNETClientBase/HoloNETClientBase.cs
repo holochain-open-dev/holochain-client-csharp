@@ -64,6 +64,30 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         /// <summary>The call finished normally; stop tracking it.</summary>
         protected void UntrackPendingCall(string id) => _pendingCompletions.TryRemove(id, out _);
 
+        /// <summary>How long to wait for the conductor to answer. Installing compiles the hApp, so it is given much longer.</summary>
+        private protected TimeSpan ReplyTimeLimit(string conductorFunctionName = null)
+        {
+            var seconds = HoloNETDNA.NetworkConfig?.RequestTimeoutS ?? 60;
+
+            if (conductorFunctionName == "install_app" || conductorFunctionName == "update_coordinators")
+                seconds *= 15;
+
+            return TimeSpan.FromSeconds(seconds);
+        }
+
+        /// <summary>Returns whether <paramref name="reply"/> completed within <paramref name="limit"/>.</summary>
+        private protected static async Task<bool> CompletesWithinAsync(Task reply, TimeSpan limit)
+        {
+            using (var delayCancellation = new System.Threading.CancellationTokenSource())
+            {
+                if (await Task.WhenAny(reply, Task.Delay(limit, delayCancellation.Token)) != reply)
+                    return false;
+
+                delayCancellation.Cancel();
+                return true;
+            }
+        }
+
         /// <summary>Fails one waiting call (e.g. its send failed).</summary>
         protected void FailPendingCall(string id, string reason)
         {

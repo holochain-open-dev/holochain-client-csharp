@@ -85,6 +85,33 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
             }
         }
 
+        [Fact]
+        public async Task ACallTheConductorNeverAnswers_EndsWithAnError()
+        {
+            var (fake, admin) = await ConnectAdmin();
+            using (fake)
+            {
+                var networkConfig = admin.HoloNETDNA.NetworkConfig;
+                admin.HoloNETDNA.NetworkConfig = new NextGenSoftware.Holochain.HoloNET.Client.NetworkConfig { RequestTimeoutS = 1 };
+                admin.OnError += (s, e) => { };
+                fake.Respond = (type, value) => null;
+
+                try
+                {
+                    var reply = await admin.ListAppsAsync(AppStatusFilter.All).WaitAsync(TimeSpan.FromSeconds(30));
+
+                    Assert.True(reply.IsError);
+                    Assert.Contains("did not answer", reply.Message);
+                }
+                finally
+                {
+                    admin.HoloNETDNA.NetworkConfig = networkConfig;
+                }
+
+                await admin.DisconnectAsync();
+            }
+        }
+
         [Theory]
         [InlineData(false, false)]
         [InlineData(true, false)]

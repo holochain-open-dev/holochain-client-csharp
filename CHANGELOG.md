@@ -5,6 +5,7 @@
 - **Changed default:** the one-call install methods now keep an app that is already installed (and its agent). Pass `uninstallhAppIfAlreadyInstalled: true` to get the old reinstall behaviour.
 - Fixed: disconnecting a client that shares an already running conductor no longer stops it.
 - Fixed: a second connect call, or a failed one, no longer leaves the client stuck as "already connecting".
+- Fixed: admin calls, app calls and the wait for zome calls now end with an error after `NetworkConfig.RequestTimeoutS` (60 seconds by default; 15 times that for installs) instead of waiting for ever.
 - The Holochain conductor is started directly with an argument list on every system, not through a command shell.
 
 ## v4.6.6 - 2026-12-14 (HyperNET: tested end to end)

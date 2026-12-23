@@ -403,7 +403,13 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         /// <returns></returns>
         public async Task<ReadyForZomeCallsEventArgs> WaitTillReadyForZomeCallsAsync()
         {
-            return await _taskCompletionReadyForZomeCalls.Task;
+            Task<ReadyForZomeCallsEventArgs> ready = _taskCompletionReadyForZomeCalls.Task;
+            TimeSpan limit = ReplyTimeLimit();
+
+            if (!await CompletesWithinAsync(ready, limit))
+                return new ReadyForZomeCallsEventArgs(EndPoint, HoloNETDNA.DnaHash, HoloNETDNA.AgentPubKey) { IsError = true, Message = $"HoloNET was not ready for zome calls within {limit.TotalSeconds} seconds." };
+
+            return await ready;
         }
 
         /// <summary>
