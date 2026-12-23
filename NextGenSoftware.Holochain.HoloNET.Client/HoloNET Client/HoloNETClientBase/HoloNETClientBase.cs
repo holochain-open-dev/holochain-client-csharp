@@ -1414,6 +1414,9 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 
         protected virtual void Init(Uri holochainConductorURI)
         {
+            if (HoloNETDNAManager.LoadError != null)
+                Logger.Log(HoloNETDNAManager.LoadError, LogType.Warning);
+
             try
             {
                 if (Logger.LogProviders.Count == 0)
