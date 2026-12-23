@@ -24,14 +24,15 @@ concurrency:
 
 jobs:
   e2e:
-    name: e2e (${{ matrix.engine }})
+    name: e2e (${{ matrix.engine }}, ${{ matrix.size }})
     runs-on: ubuntu-latest
-    timeout-minutes: 120      # the three sizes of one engine, one after the other
+    timeout-minutes: 60
     strategy:
       fail-fast: false
-      max-parallel: 1         # one engine at a time: the sandbox rate limits are per address
+      max-parallel: 1         # one run at a time, each on its own runner: the backends limit what one address may do (WEB4 allows 20 demo avatars an hour), and one engine at three sizes goes over it
       matrix:
         engine: [chromium, firefox, webkit]
+        size: [desktop, tablet, phone]
     defaults:
       run:
         working-directory: sandbox/HoloNET.Sandbox.E2E
@@ -49,23 +50,24 @@ jobs:
       - run: npx playwright install --with-deps ${{ matrix.engine }}
       - name: Run the tests against the approved baselines
         if: ${{ !inputs.approve }}
-        run: npx playwright test --project=${{ matrix.engine }}-desktop --project=${{ matrix.engine }}-tablet --project=${{ matrix.engine }}-phone
+        run: npx playwright test --project=${{ matrix.engine }}-${{ matrix.size }}
       - name: Approved run, re-take the baselines (stage 1 tests run too and must pass)
         if: ${{ inputs.approve }}
-        run: npx playwright test --update-snapshots --project=${{ matrix.engine }}-desktop --project=${{ matrix.engine }}-tablet --project=${{ matrix.engine }}-phone
-      - name: Keep this engine's approved baselines and screens for the gallery
+        run: npx playwright test --update-snapshots --project=${{ matrix.engine }}-${{ matrix.size }}
+      # Only this job's baselines are uploaded: the others it checked out are the old ones.
+      - name: Keep this project's approved baselines and screens for the gallery
         if: ${{ inputs.approve }}
         uses: actions/upload-artifact@v4
         with:
-          name: approved-${{ matrix.engine }}
+          name: approved-${{ matrix.engine }}-${{ matrix.size }}
           path: |
-            sandbox/HoloNET.Sandbox.E2E/tests/e2e/__screenshots__/*-linux.png
+            sandbox/HoloNET.Sandbox.E2E/tests/e2e/__screenshots__/*-${{ matrix.engine }}-${{ matrix.size }}-linux.png
             sandbox/HoloNET.Sandbox.E2E/.gallery-shots/*.png
           retention-days: 1
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: sandbox-e2e-failure-${{ matrix.engine }}
+          name: sandbox-e2e-failure-${{ matrix.engine }}-${{ matrix.size }}
           path: |
             sandbox/HoloNET.Sandbox.E2E/test-results
             sandbox/HoloNET.Sandbox.E2E/playwright-report
