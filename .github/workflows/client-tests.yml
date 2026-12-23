@@ -61,6 +61,10 @@ jobs:
             for kind in clone memproofs; do ./hc app pack $kind -o oasis-$kind.happ; done
             mkdir sandbox
             echo test | ./hc sandbox --piped -H "$PWD/holochain" create --in-process-lair --root "$PWD/sandbox" network mem
+            # 'network mem' still leaves the public test bootstrap server in the config, so every run would find the (dead) peers of other runs and
+            # wait for them until calls time out. All the test agents are in this one conductor, so it needs no discovery: point it at nothing.
+            sed -i "s#bootstrap_url:.*#bootstrap_url: http://127.0.0.1:9/#" sandbox/*/conductor-config.yaml
+            grep "bootstrap_url: http://127.0.0.1:9/" sandbox/*/conductor-config.yaml
             (echo test | ./hc sandbox --piped -H "$PWD/holochain" -f=65464 run 0 > conductor.log 2>&1) &
             for i in $(seq 1 60); do grep -q "Conductor launched" conductor.log && break; sleep 1; done
             grep "Conductor launched" conductor.log || { cat conductor.log; exit 1; }
