@@ -199,7 +199,6 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             }
         }
 
-        private string HcHolochainPathArgument() => string.IsNullOrEmpty(_hcHolochainPath) ? "" : $" -H '{_hcHolochainPath}'";
 
         protected int _currentId = 0;
         protected MessagePackSerializerOptions messagePackSerializerOptions = MessagePackSerializerOptions.Standard.WithSecurity(MessagePackSecurity.UntrustedData);
@@ -635,8 +634,8 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             string fullPathToHcExe = "hc.exe";
             string fullPathToHolochainExe = "holochain.exe";
             bool onWindows = System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Windows);
-            string directFileName = null; // not Windows: the conductor is started directly, without PowerShell
-            string directArguments = null;
+            string conductorFileName = null; // started directly on every system, never through a shell
+            var conductorArguments = new System.Collections.Generic.List<string>();
             string conductorVersion = string.IsNullOrWhiteSpace(HoloNETDNA.HolochainConductorVersion) ? EmbeddedHolochainVersionString(HoloNETDNA.EmbeddedHolochainVersion) : HoloNETDNA.HolochainConductorVersion.Trim();
             HolochainConductorModeEnum conductorMode = HoloNETDNA.HolochainConductorMode;
 
@@ -819,13 +818,14 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                     if (HoloNETDNA.HolochainConductorToUse == HolochainConductorEnum.HcDevTool)
                     {
                         _conductorProcess.StartInfo.WorkingDirectory = HoloNETDNA.FullPathToRootHappFolder;
-                        //_conductorProcess.StartInfo.Arguments = $"-NoExit -Command \"'' | {fullPathToHcExe} s  generate {HoloNETDNA.FullPathToCompiledHappFolder} --piped -f={EndPoint.Port}\"";
-                        //_conductorProcess.StartInfo.Arguments = $"-NoExit -Command \"'' | {fullPathToHcExe} s --piped  generate {HoloNETDNA.FullPathToCompiledHappFolder} --run={EndPoint.Port}\"";
                         // `--run=<port>` only sets an *app* port (the admin port was random, so HoloNET couldn't connect);
                         // -f fixes the admin port. hc also needs to know which holochain to launch (-H), and lair runs in-process.
-                        _conductorProcess.StartInfo.Arguments = $"-NoExit -Command \"'' | & '{fullPathToHcExe}' s --piped -f={EndPoint.Port}{HcHolochainPathArgument()} generate '{HoloNETDNA.FullPathToCompiledHappFolder}' --in-process-lair --run=0\""; // --run needs a value: 0 = one app interface on a free port
-                        directFileName = fullPathToHcExe;
-                        directArguments = $"s --piped -f={EndPoint.Port}{(string.IsNullOrEmpty(_hcHolochainPath) ? "" : $" -H \"{_hcHolochainPath}\"")} generate \"{HoloNETDNA.FullPathToCompiledHappFolder}\" --in-process-lair --run=0";
+                        conductorFileName = fullPathToHcExe;
+                        conductorArguments.AddRange(new[] { "s", "--piped", $"-f={EndPoint.Port}" });
+                        if (!string.IsNullOrEmpty(_hcHolochainPath))
+                            conductorArguments.AddRange(new[] { "-H", _hcHolochainPath });
+                        // --run needs a value: 0 = one app interface on a free port
+                        conductorArguments.AddRange(new[] { "generate", HoloNETDNA.FullPathToCompiledHappFolder, "--in-process-lair", "--run=0" });
                     }
 
                     if (HoloNETDNA.ShowHolochainConductorWindow)
@@ -840,24 +840,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                     }
 
 
-                    _conductorProcess.StartInfo.FileName = "PowerShell.exe";
-                    //_conductorProcess.StartInfo.FileName = fullPathToHolochainExe;
-                    //_conductorProcess.StartInfo.WorkingDirectory = fullPathToHolochainExe;
-
-                    _conductorProcess.StartInfo.UseShellExecute = true;
-                    _conductorProcess.StartInfo.RedirectStandardOutput = false;
-                    // _conductorProcess.Start();
-
-                    if (HoloNETDNA.HolochainConductorToUse == HolochainConductorEnum.HcDevTool)
-                    {
-                        //_conductorProcess.Start();
-                        //await Task.Delay(3000);
-                        //_conductorProcess.Close();
-
-                        //_conductorProcess.StartInfo.Arguments = $"-NoExit -Command \"'' | {fullPathToHcExe} s --piped -f={EndPoint.Port} run 0\"";
-                        ////TrueProcessStart("PowerShell.exe -NoExit -Command \"'' | {fullPathToHcExe} s --piped -f={EndPoint.Port} run 0\"");
-                    }
-                    else
+                    if (HoloNETDNA.HolochainConductorToUse != HolochainConductorEnum.HcDevTool)
                     {
                         //If the conductor config file does not exist in the default location then we need to set the conductor up now.
                         //NOTE: As of Holochain 0.6.x the old `-i` (interactive init) flag has been removed entirely - it no longer exists on
@@ -875,29 +858,32 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                         {
                             UpdateHolochainConductorConfigFile();
 
-                            //TrueProcessStart("PowerShell.exe -NoExit -Command \"'' | {fullPathToHolochainExe} --piped\"");
-                            _conductorProcess.StartInfo.Arguments = $"-NoExit -Command \"'' | {fullPathToHolochainExe} --piped -c '{HoloNETDNA.HolochainConductorConfigPath}'\"";
-                            directFileName = fullPathToHolochainExe;
-                            directArguments = $"--piped -c \"{HoloNETDNA.HolochainConductorConfigPath}\"" + (CaptureTimedConductorSpans ? " --structured LogTimed" : "");
+                            conductorFileName = fullPathToHolochainExe;
+                            conductorArguments.AddRange(new[] { "--piped", "-c", HoloNETDNA.HolochainConductorConfigPath });
+                            if (CaptureTimedConductorSpans)
+                                conductorArguments.AddRange(new[] { "--structured", "LogTimed" });
                         }
                         else
                         {
-                            // No config (holochain --create-config failed): this used to start the PowerShell host anyway, with no
-                            // command, leaving a hidden PowerShell waiting forever and no conductor.
+                            // No config: holochain --create-config failed.
                             ReportError($"Error in HoloNETClient.StartConductor: no conductor config at {HoloNETDNA.HolochainConductorConfigPath}, so the conductor was not started.");
                             return;
                         }
                     }
 
                     _conductorProcessesBeforeStart = new HashSet<int>(Process.GetProcessesByName("holochain").Concat(Process.GetProcessesByName("hc")).Select(x => x.Id));
-                    if (!onWindows)
+                    _conductorProcess.StartInfo.FileName = conductorFileName;
+                    foreach (string argument in conductorArguments)
+                        _conductorProcess.StartInfo.ArgumentList.Add(argument);
+
+                    // --piped reads the (empty) keystore passphrase from stdin.
+                    _conductorProcess.StartInfo.UseShellExecute = false;
+                    _conductorProcess.StartInfo.RedirectStandardInput = true;
+
+                    bool captureOutput = !HoloNETDNA.ShowHolochainConductorWindow;
+
+                    if (captureOutput)
                     {
-                        // No PowerShell here: run the conductor itself. --piped reads the (empty) keystore passphrase from stdin, which `'' |` supplied on Windows.
-                        _conductorProcess.StartInfo.FileName = directFileName;
-                        _conductorProcess.StartInfo.Arguments = directArguments;
-                        _conductorProcess.StartInfo.UseShellExecute = false;
-                        _conductorProcess.StartInfo.CreateNoWindow = true;
-                        _conductorProcess.StartInfo.RedirectStandardInput = true;
                         _conductorProcess.StartInfo.RedirectStandardOutput = true;
                         _conductorProcess.StartInfo.RedirectStandardError = true;
                         // Drained, so the conductor never blocks on a full pipe; the last few KB are kept to explain a conductor that does not start.
@@ -908,13 +894,14 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 
                     _conductorProcess.Start();
 
-                    if (!onWindows)
+                    if (captureOutput)
                     {
                         _conductorProcess.BeginOutputReadLine();
                         _conductorProcess.BeginErrorReadLine();
-                        _conductorProcess.StandardInput.WriteLine();
-                        _conductorProcess.StandardInput.Flush();
                     }
+
+                    _conductorProcess.StandardInput.WriteLine();
+                    _conductorProcess.StandardInput.Flush();
 
                     _conductorProcessSessionId = _conductorProcess.Id;
 
@@ -923,7 +910,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                     // delay was either too short (hc generate on a slow machine) or wasted time when the conductor was quicker.
                     if (!await WaitForConductorPortAsync(EndPoint, Math.Max(HoloNETDNA.SecondsToWaitForHolochainConductorToStart, 1) * 1000))
                     {
-                        string exited = !onWindows && _conductorProcess.HasExited ? $" The conductor process exited with code {_conductorProcess.ExitCode}." : "";
+                        string exited = _conductorProcess.HasExited ? $" The conductor process exited with code {_conductorProcess.ExitCode}." : "";
                         var output = GetConductorOutput().Trim();
                         Logger.Log($"The Holochain conductor did not open {EndPoint} within {HoloNETDNA.SecondsToWaitForHolochainConductorToStart} seconds.{exited}{(output.Length > 0 ? " Its output:" + Environment.NewLine + output : "")}", LogType.Warning);
                     }

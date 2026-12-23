@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Changed default:** the one-call install methods now keep an app that is already installed (and its agent). Pass `uninstallhAppIfAlreadyInstalled: true` to get the old reinstall behaviour.
+- The Holochain conductor is started directly with an argument list on every system, not through a command shell.
+
 ## v4.6.6 - 2026-12-14 (HyperNET: tested end to end)
 
 Improvements to HyperNET. Nothing else in HoloNET changed. HoloNET supports Holochain 0.7.1 and 0.7.0, as before.
