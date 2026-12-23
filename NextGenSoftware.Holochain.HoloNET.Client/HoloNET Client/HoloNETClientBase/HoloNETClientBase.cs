@@ -1502,14 +1502,14 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 
         protected virtual void WebSocket_OnDataSent(object sender, DataSentEventArgs e)
         {
-            Logger.Log(string.Concat("EVENT RAISED: DataSent: Raw Binary Data: ", e.RawBinaryDataDecoded, "(", e.RawBinaryDataAsString, ")"), LogType.Debug);
+            Logger.Log($"EVENT RAISED: DataSent: {e.RawBinaryData?.Length ?? 0} bytes", LogType.Debug);
             OnDataSent?.Invoke(this, new HoloNETDataSentEventArgs { EndPoint = e.EndPoint, RawBinaryData = e.RawBinaryData, RawBinaryDataAsString = e.RawBinaryDataAsString, RawBinaryDataDecoded = e.RawBinaryDataDecoded });
             //OnDataSent?.Invoke(this, new HoloNETDataSentEventArgs { IsCallSuccessful = e.IsCallSuccessful, EndPoint = e.EndPoint, RawBinaryData = e.RawBinaryData, RawBinaryDataAsString = e.RawBinaryDataAsString, RawBinaryDataDecoded = e.RawBinaryDataDecoded });
         }
 
         protected virtual void WebSocket_OnDataReceived(object sender, WebSocket.DataReceivedEventArgs e)
         {
-            Logger.Log(string.Concat("EVENT RAISED: DataReceived: Raw Binary Data: ", e.RawBinaryDataDecoded != null ? e.RawBinaryDataDecoded.Trim() : "", "(", e.RawBinaryDataAsString != null ? e.RawBinaryDataAsString.Trim() : "", ")"), LogType.Debug);
+            Logger.Log($"EVENT RAISED: DataReceived: {e.RawBinaryData?.Length ?? 0} bytes", LogType.Debug);
             //ProcessDataReceived(e);
             IHoloNETResponse response = ProcessDataReceived(e);
 
@@ -1811,7 +1811,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             if (!string.IsNullOrEmpty(optionalAdditionalLogDetails))
                 optionalAdditionalLogDetails = $", {optionalAdditionalLogDetails}";
 
-            Logger.Log(string.Concat("EVENT RAISED: ", eventName, ": Id: ", holoNETEvent.Id, ", Is Call Successful: ", optionalAdditionalLogDetails, ", Raw Binary Data: ", holoNETEvent.RawBinaryDataDecoded, "(", holoNETEvent.RawBinaryDataAsString, ")"), LogType.Debug);
+            Logger.Log($"EVENT RAISED: {eventName}: Id: {holoNETEvent.Id}{optionalAdditionalLogDetails}, {holoNETEvent.RawBinaryData?.Length ?? 0} bytes", LogType.Debug);
         }
 
         protected virtual void Log(string msg, LogType logType, Action<string, LogType> loggingFunction = null)

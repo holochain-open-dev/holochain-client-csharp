@@ -7,6 +7,7 @@
 - Fixed: a second connect call, or a failed one, no longer leaves the client stuck as "already connecting".
 - Fixed: admin calls, app calls and the wait for zome calls now end with an error after `NetworkConfig.RequestTimeoutS` (60 seconds by default; 15 times that for installs) instead of waiting for ever.
 - Fixed: records kept for each request are removed once it is answered, times out or the connection closes.
+- Changed: logs record the size of messages, signals and returned entries, not their contents.
 - Fixed: decoding a returned entry took time and memory that grew with the square of its size.
 - The Holochain conductor is started directly with an argument list on every system, not through a command shell.
 

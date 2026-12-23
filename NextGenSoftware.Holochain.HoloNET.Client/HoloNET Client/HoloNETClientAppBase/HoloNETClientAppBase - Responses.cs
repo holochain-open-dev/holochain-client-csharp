@@ -651,7 +651,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                 {
                     // Multi-entry response (e.g. get_links, get_all_entries)
                     Dictionary<string, string> allKeyValuePairs = new Dictionary<string, string>();
-                    string allKeyValuePairsAsString = "";
+                    var allKeyValuePairsAsString = new System.Text.StringBuilder();
 
                     foreach (object item in rawAppResponseList)
                     {
@@ -674,12 +674,12 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 
                         foreach (var kv in itemKeyValuePairs)
                             allKeyValuePairs[kv.Key] = kv.Value;
-                        allKeyValuePairsAsString += itemKeyValuePairsAsString;
+                        allKeyValuePairsAsString.Append(itemKeyValuePairsAsString);
                     }
 
-                    Logger.Log($"Decoded Data ({zomeFunctionCallBackArgs.Records.Count} records):\n{allKeyValuePairsAsString}", LogType.Info);
+                    Logger.Log($"Decoded {zomeFunctionCallBackArgs.Records.Count} records.", LogType.Info);
                     zomeFunctionCallBackArgs.KeyValuePair = allKeyValuePairs;
-                    zomeFunctionCallBackArgs.KeyValuePairAsString = allKeyValuePairsAsString;
+                    zomeFunctionCallBackArgs.KeyValuePairAsString = allKeyValuePairsAsString.ToString();
                 }
                 else if (rawAppResponseData != null)
                 {
@@ -1146,7 +1146,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         private void RaiseSignalReceivedEvent(SignalCallBackEventArgs signalCallBackEventArgs)
         {
             LogEvent("SignalCallBack", signalCallBackEventArgs);
-            Logger.Log(string.Concat("AgentPubKey: ", signalCallBackEventArgs.AgentPubKey, ", DnaHash: ", signalCallBackEventArgs.DnaHash, ", Signal Type: ", Enum.GetName(typeof(SignalType), signalCallBackEventArgs.SignalType), ", Signal Data: ", signalCallBackEventArgs.SignalDataAsString, "\n"), LogType.Info);
+            Logger.Log($"AgentPubKey: {signalCallBackEventArgs.AgentPubKey}, DnaHash: {signalCallBackEventArgs.DnaHash}, Signal Type: {signalCallBackEventArgs.SignalType}", LogType.Info);
             OnSignalCallBack?.Invoke(this, signalCallBackEventArgs);
         }
 
