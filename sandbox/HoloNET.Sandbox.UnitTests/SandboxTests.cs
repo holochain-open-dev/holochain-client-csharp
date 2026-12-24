@@ -342,4 +342,19 @@ public class BusySandboxTests
         slow.SetResult(true);
         Assert.True(await call);
     }
+
+    [Fact]
+    public async Task AListRead_LetsAnotherCallInBetweenItsItems()
+    {
+        var service = new SandboxService(null, null, null);
+        var first = new TaskCompletionSource();
+        var order = new List<string>();
+        Task list = service.EachAsync(new[] { "a", "b" }, async item => { if (item == "a") await first.Task; order.Add(item); });
+        Task<bool> delete = service.CallAsync(() => { order.Add("delete"); return Task.FromResult(true); });
+
+        first.SetResult();
+        await Task.WhenAll(list, delete);
+
+        Assert.Equal(new[] { "a", "delete", "b" }, order);
+    }
 }
