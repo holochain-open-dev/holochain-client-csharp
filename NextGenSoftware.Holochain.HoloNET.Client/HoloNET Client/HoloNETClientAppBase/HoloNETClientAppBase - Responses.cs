@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -69,6 +70,15 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             return Convert.ChangeType(value, target, System.Globalization.CultureInfo.InvariantCulture);
         }
 
+        /// <summary>The properties marked with [HolochainRustFieldName] and the field each one holds.</summary>
+        private static (PropertyInfo Property, string Field)[] EntryFieldMap(Type type) =>
+            type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                .Select(property => (Property: property, Field: property.CustomAttributes
+                    .FirstOrDefault(a => a.AttributeType == typeof(HolochainRustFieldName) && a.ConstructorArguments.Count > 0 && a.ConstructorArguments[0].Value != null)
+                    ?.ConstructorArguments[0].Value.ToString()))
+                .Where(entry => entry.Field != null)
+                .ToArray();
+
         /// <summary>
         /// This method maps the data returned from the Conductor zome call onto a dynamic data object passed into the CallZomeFunction method. Alternatively the type of the data object can be passed in, for which an instance of it will be created. Either way the now mapped and populated data object is then returned in the `ZomeFunctionCallBackEventArgs.EntryData.EntryDataObject` property during the OnZomeFunctionCallBack event. Please see OnZomeFunctionCallBack for more info. This method is called internally but can also be called manually and is used by the HoloNETEntryBaseClass and HoloNETAuditEntryBaseClass.
         /// </summary>
@@ -80,96 +90,33 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         {
             try
             {
-                PropertyInfo[] props = null;
-
                 if (keyValuePairs != null && entryDataObject != null)
                 {
                     Type type = entryDataObject.GetType();
                     string typeKey = $"{type.AssemblyQualifiedName}.{type.FullName}";
+                    (PropertyInfo Property, string Field)[] fields;
 
                     if (cacheEntryDataObjectPropertyInfos && _dictPropertyInfos.ContainsKey(typeKey))
-                        props = _dictPropertyInfos[typeKey];
+                        fields = _dictPropertyInfos[typeKey];
                     else
                     {
-                        //Cache the props to reduce overhead of reflection.
-                        props = type.GetProperties(BindingFlags.Public | BindingFlags.Instance);
+                        // Read the attributes once per type, not once per record.
+                        fields = EntryFieldMap(type);
 
                         if (cacheEntryDataObjectPropertyInfos)
-                            _dictPropertyInfos[typeKey] = props;
+                            _dictPropertyInfos[typeKey] = fields;
                     }
 
-                    foreach (PropertyInfo propInfo in props)
+                    foreach ((PropertyInfo propInfo, string field) in fields)
                     {
-                        foreach (CustomAttributeData data in propInfo.CustomAttributes)
+                        try
                         {
-                            if (data.AttributeType == (typeof(HolochainRustFieldName)))
-                            {
-                                try
-                                {
-                                    if (data.ConstructorArguments.Count > 0 && data.ConstructorArguments[0] != null && data.ConstructorArguments[0].Value != null)
-                                    {
-                                        string key = data.ConstructorArguments[0].Value.ToString();
-
-                                        // The chain above set float properties from a double (rejected by reflection), and failed for nullable
-                                        // and enum properties and with non-English number formats; every failure was silently skipped.
-//                                        if (propInfo.PropertyType == typeof(Guid))
-//                                            propInfo.SetValue(entryDataObject, new Guid(keyValuePairs[key]));
-
-//                                        else if (propInfo.PropertyType == typeof(bool))
-//                                            propInfo.SetValue(entryDataObject, Convert.ToBoolean(keyValuePairs[key]));
-
-//                                        else if (propInfo.PropertyType == typeof(DateTime))
-//                                            propInfo.SetValue(entryDataObject, Convert.ToDateTime(keyValuePairs[key]));
-
-//                                        else if (propInfo.PropertyType == typeof(int))
-//                                            propInfo.SetValue(entryDataObject, Convert.ToInt32(keyValuePairs[key]));
-
-//                                        else if (propInfo.PropertyType == typeof(long))
-//                                            propInfo.SetValue(entryDataObject, Convert.ToInt64(keyValuePairs[key]));
-
-//                                        else if (propInfo.PropertyType == typeof(float))
-//                                            propInfo.SetValue(entryDataObject, Convert.ToDouble(keyValuePairs[key])); //TODO: Check if this is right?! :)
-
-//                                        else if (propInfo.PropertyType == typeof(double))
-//                                            propInfo.SetValue(entryDataObject, Convert.ToDouble(keyValuePairs[key]));
-
-//                                        else if (propInfo.PropertyType == typeof(decimal))
-//                                            propInfo.SetValue(entryDataObject, Convert.ToDecimal(keyValuePairs[key]));
-
-//                                        else if (propInfo.PropertyType == typeof(UInt16))
-//                                            propInfo.SetValue(entryDataObject, Convert.ToUInt16(keyValuePairs[key]));
-
-//                                        else if (propInfo.PropertyType == typeof(UInt32))
-//                                            propInfo.SetValue(entryDataObject, Convert.ToUInt32(keyValuePairs[key]));
-
-//                                        else if (propInfo.PropertyType == typeof(UInt64))
-//                                            propInfo.SetValue(entryDataObject, Convert.ToUInt64(keyValuePairs[key]));
-
-//                                        else if (propInfo.PropertyType == typeof(Single))
-//                                            propInfo.SetValue(entryDataObject, Convert.ToSingle(keyValuePairs[key]));
-
-//                                        else if (propInfo.PropertyType == typeof(char))
-//                                            propInfo.SetValue(entryDataObject, Convert.ToChar(keyValuePairs[key]));
-
-//                                        else if (propInfo.PropertyType == typeof(byte))
-//                                            propInfo.SetValue(entryDataObject, Convert.ToByte(keyValuePairs[key]));
-
-//                                        else if (propInfo.PropertyType == typeof(sbyte))
-//                                            propInfo.SetValue(entryDataObject, Convert.ToSByte(keyValuePairs[key]));
-
-//                                        else
-//                                            propInfo.SetValue(entryDataObject, keyValuePairs[key]);
-                                        if (keyValuePairs.TryGetValue(key, out string rawValue))
-                                            propInfo.SetValue(entryDataObject, ConvertEntryValue(rawValue, propInfo.PropertyType));
-
-                                        break;
-                                    }
-                                }
-                                catch (Exception ex)
-                                {
-
-                                }
-                            }
+                            if (keyValuePairs.TryGetValue(field, out string rawValue))
+                                propInfo.SetValue(entryDataObject, ConvertEntryValue(rawValue, propInfo.PropertyType));
+                        }
+                        catch (Exception ex)
+                        {
+                            Logger.Log($"Skipped property {propInfo.Name} when mapping an entry: {ex.GetType().Name}", LogType.Warning);
                         }
                     }
                 }
@@ -195,7 +142,8 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             //return Task.Run(() => MapEntryDataObjectAsync(entryDataObject, keyValuePairs, cacheEntryDataObjectPropertyInfos)).GetAwaiter().GetResult();
             // With a dynamic argument the lambda returned the Task itself, so the "mapped object" was a Task<object>.
             object entry = entryDataObject;
-            return Task.Run(() => (Task<dynamic>)MapEntryDataObjectAsync(entry, keyValuePairs, cacheEntryDataObjectPropertyInfos)).GetAwaiter().GetResult();
+            // Mapping awaits nothing, so it runs here rather than on another thread this one then waits for.
+            return ((Task<dynamic>)MapEntryDataObjectAsync(entry, keyValuePairs, cacheEntryDataObjectPropertyInfos)).GetAwaiter().GetResult();
         }
 
         protected override IHoloNETResponse ProcessDataReceived(WebSocket.DataReceivedEventArgs dataReceivedEventArgs)
