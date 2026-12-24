@@ -37,7 +37,7 @@ async function shot(page: Page, mode: ModeId, id: string) {
     fullPage: true, animations: 'disabled', caret: 'hide', maxDiffPixelRatio: 0.01,
     stylePath: /^start-(waking|conductor)/.test(id) ? undefined : id === 'record-result' ? ['tests/e2e/hide-wait.css', 'tests/e2e/fix-record.css'] : id === 'compare-running' ? ['tests/e2e/hide-wait.css', 'tests/e2e/fix-compare.css', 'tests/e2e/fix-compare-running.css'] : id === 'compare-done' ? ['tests/e2e/hide-wait.css', 'tests/e2e/fix-compare.css'] : /^hypernet-(running|finished)/.test(id) ? ['tests/e2e/hide-wait.css', 'tests/e2e/fix-hypernet.css'] : 'tests/e2e/hide-wait.css',      // the screens about the wait panel are stubbed, so they keep it
     // What the real backends fill in differently every time: output, figures, times, other visitors' messages. Their boxes are still checked and shown.
-    mask: ['#wait-secs', '#record-out', '#demo-out', '#hn-figures', '#hn-messages', '#hn-log', '#zone', '#board-list', '#cmp-out', '#cmp-state'].map(s => page.locator(s)),
+    mask: ['#wait-secs', '#record-out', '#demo-out', '#hn-figures', '#hn-messages', '#hn-log', '#zone', '#board-list', '#cmp-out', '#cmp-state', ...(/^compare-(running|done)/.test(id) ? ['.status'] : [])].map(s => page.locator(s)),
   });
 }
 
