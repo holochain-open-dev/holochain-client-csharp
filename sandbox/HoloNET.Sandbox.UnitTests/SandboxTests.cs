@@ -327,3 +327,19 @@ public class OnDemandTests
         Assert.Equal(("stopped", 2), (power.State, _stops));      // the failed visitor does not count as still using it
     }
 }
+
+public class BusySandboxTests
+{
+    [Fact]
+    public async Task Ping_WhileASlowCallIsOnItsWay_DoesNotQueueBehindItOrReportAProblem()
+    {
+        var service = new SandboxService(null, null, null);
+        var slow = new TaskCompletionSource<bool>();
+        Task<bool> call = service.CallAsync(() => slow.Task);
+
+        await service.PingAsync().WaitAsync(TimeSpan.FromSeconds(1));
+
+        slow.SetResult(true);
+        Assert.True(await call);
+    }
+}
