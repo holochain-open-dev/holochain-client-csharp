@@ -1,0 +1,3 @@
+/* The stage text ends in the elapsed seconds, so whether it wraps to a second line differs from run to run. The running baseline gives it a fixed two lines
+   (it is masked there; the gallery shows it as it was). */
+#cmp-state { height: 48px; overflow: hidden; }
