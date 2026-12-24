@@ -64,9 +64,10 @@ namespace HoloNETSandbox
         }
 
         /// <summary>Runs one HoloNET API operation at a time, and never waits for ever on a conductor that has stopped answering. It does not start one.</summary>
-        private async Task<T> CallAsync<T>(Func<Task<T>> operation)
+        internal async Task<T> CallAsync<T>(Func<Task<T>> operation)
         {
             if (!await _api.WaitAsync(CallTimeout)) throw new SandboxException(503, "The sandbox's conductor is busy. Try again in a moment.");
+            Volatile.Write(ref _callBegan, Environment.TickCount64);
             Task<T> work;
             try { work = operation(); }
             catch { _api.Release(); throw; }
@@ -75,12 +76,20 @@ namespace HoloNETSandbox
             catch (TimeoutException) { throw new SandboxException(504, "The sandbox's conductor did not answer in time."); }
         }
 
+        private long _callBegan;
+
         /// <summary>A real call through the conductor. Throws if it fails. It does not count as use.</summary>
-        public Task PingAsync() => CallAsync(async () =>
+        public Task PingAsync()
         {
-            var answer = await HoloNETAPI.ExistsAsync("sandbox-ping");
-            return answer.IsSuccess ? true : throw new SandboxException(503, "The conductor did not answer: " + answer.Message);
-        });
+            // While another call is on its way (some take many seconds) the conductor is busy, not broken, so the ping does not queue behind it.
+            // One that has been on its way for longer than any call may take is a problem, and the ping then reports it.
+            if (_api.CurrentCount == 0 && Environment.TickCount64 - Volatile.Read(ref _callBegan) < CallTimeout.TotalMilliseconds) return Task.CompletedTask;
+            return CallAsync(async () =>
+            {
+                var answer = await HoloNETAPI.ExistsAsync("sandbox-ping");
+                return answer.IsSuccess ? true : throw new SandboxException(503, "The conductor did not answer: " + answer.Message);
+            });
+        }
 
         // ---- a visitor's own keys (the visitor's id is part of every stored key) -------------------------------------------------
         public Task<List<object>> ListAsync(string visitor)
