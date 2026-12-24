@@ -95,17 +95,33 @@ namespace HoloNETSandbox
         public Task<List<object>> ListAsync(string visitor)
         {
             var session = Session(visitor);
-            return UseApiAsync(async () =>
+            return ReadAsync(async () =>
             {
                 var items = new List<object>();
-                foreach (string key in session.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray())
+                await EachAsync(session.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray(), async key =>
                 {
+                    if (!session.Keys.Contains(key)) return;       // deleted while the list was being read
                     var loaded = await HoloNETAPI.LoadDataAsync(visitor + "-" + key, useCache: false);     // from Holochain, not HoloNET's memory
                     if (!loaded.IsSuccess) throw new SandboxException(502, $"Could not load '{key}': {loaded.Message}");
                     items.Add(new { key, value = loaded.Result });
-                }
+                });
                 return items;
             });
+        }
+
+        private async Task<T> ReadAsync<T>(Func<Task<T>> read)
+        {
+            using var conductor = await UseConductorAsync();
+            return await read();
+        }
+
+        /// <summary>
+        /// Reads items one call each, so a save or delete can get in between them: a long list read as a single call made
+        /// everything else wait for all of it.
+        /// </summary>
+        internal async Task EachAsync<T>(IEnumerable<T> items, Func<T, Task> read)
+        {
+            foreach (T item in items) await CallAsync(async () => { await read(item); return true; });
         }
 
         public Task<string> SaveAsync(string visitor, string key, string value)
@@ -137,14 +153,17 @@ namespace HoloNETSandbox
         }
 
         // ---- the shared board --------------------------------------------------------------------------------------------------
-        public Task<List<object>> ReadBoardAsync() => UseApiAsync(async () =>
+        public Task<List<object>> ReadBoardAsync() => ReadAsync(async () =>
         {
             var messages = new List<object>();
-            foreach (string key in (await BoardKeysAsync()).OrderByDescending(k => k, StringComparer.Ordinal).Take(20))
+            var keys = await CallAsync(BoardKeysAsync);
+            await EachAsync(keys.OrderByDescending(k => k, StringComparer.Ordinal).Take(20), async key =>
             {
-                var (name, text) = SandboxRules.ReadPost((await HoloNETAPI.LoadSharedDataAsync(Board, key)).Result);
+                var loaded = await HoloNETAPI.LoadSharedDataAsync(Board, key);
+                if (loaded.Result == null) return;       // trimmed from the board while it was being read
+                var (name, text) = SandboxRules.ReadPost(loaded.Result);
                 messages.Add(new { id = key, name, text });
-            }
+            });
             return messages;
         });
 
