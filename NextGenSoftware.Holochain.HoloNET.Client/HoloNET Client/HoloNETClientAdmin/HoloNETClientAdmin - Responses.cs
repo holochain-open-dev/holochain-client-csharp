@@ -180,7 +180,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         {
             string msg = base.ProcessErrorReceivedFromConductor(response, dataReceivedEventArgs);
 
-            if (response != null && response.id > 0 && TryGetRequestType(response.id.ToString(), out HoloNETRequestType requestType))
+            if (response != null && response.id > 0 && TakeRequestType(response.id.ToString(), out HoloNETRequestType requestType))
             {
                 switch (requestType)
                 {

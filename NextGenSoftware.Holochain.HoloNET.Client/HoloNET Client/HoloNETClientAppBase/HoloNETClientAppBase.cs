@@ -59,11 +59,11 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         private RequestLookup<dynamic> _entryDataObjectLookup = new RequestLookup<dynamic>();
         private RequestLookup<ZomeFunctionCallBack> _callbackLookup = new RequestLookup<ZomeFunctionCallBack>();
         private RequestLookup<ZomeFunctionCallBackEventArgs> _zomeReturnDataLookup = new RequestLookup<ZomeFunctionCallBackEventArgs>();
-        private RequestLookup<bool> _cacheZomeReturnDataLookup = new RequestLookup<bool>();
+        private RequestLookup<string> _cacheZomeReturnDataLookup = new RequestLookup<string>(); // call id to the cache key its result is stored under
         private RequestLookup<TaskCompletionSource<AgentPubKeyDnaHash>> _taskCompletionAgentPubKeyAndDnaHashRetrieved = new RequestLookup<TaskCompletionSource<AgentPubKeyDnaHash>>();
         private RequestLookup<TaskCompletionSource<AppInfoCallBackEventArgs>> _taskCompletionAppInfoRetrieved = new RequestLookup<TaskCompletionSource<AppInfoCallBackEventArgs>>();
         private RequestLookup<TaskCompletionSource<ZomeFunctionCallBackEventArgs>> _taskCompletionZomeCallBack = new RequestLookup<TaskCompletionSource<ZomeFunctionCallBackEventArgs>>();
-        private RequestLookup<PropertyInfo[]> _dictPropertyInfos = new RequestLookup<PropertyInfo[]>();
+        private RequestLookup<(PropertyInfo Property, string Field)[]> _dictPropertyInfos = new RequestLookup<(PropertyInfo Property, string Field)[]>();
         private TaskCompletionSource<ReadyForZomeCallsEventArgs> _taskCompletionReadyForZomeCalls = new TaskCompletionSource<ReadyForZomeCallsEventArgs>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         // New in Holochain 0.7.0 - App API.
@@ -403,7 +403,13 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         /// <returns></returns>
         public async Task<ReadyForZomeCallsEventArgs> WaitTillReadyForZomeCallsAsync()
         {
-            return await _taskCompletionReadyForZomeCalls.Task;
+            Task<ReadyForZomeCallsEventArgs> ready = _taskCompletionReadyForZomeCalls.Task;
+            TimeSpan limit = ReplyTimeLimit();
+
+            if (!await CompletesWithinAsync(ready, limit))
+                return new ReadyForZomeCallsEventArgs(EndPoint, HoloNETDNA.DnaHash, HoloNETDNA.AgentPubKey) { IsError = true, Message = $"HoloNET was not ready for zome calls within {limit.TotalSeconds} seconds." };
+
+            return await ready;
         }
 
         /// <summary>

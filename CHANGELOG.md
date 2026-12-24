@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **Changed default:** the one-call install methods now keep an app that is already installed (and its agent). Pass `uninstallhAppIfAlreadyInstalled: true` to get the old reinstall behaviour.
+- Fixed: disconnecting a client that shares an already running conductor no longer stops it.
+- Fixed: a second connect call, or a failed one, no longer leaves the client stuck as "already connecting".
+- Fixed: admin calls, app calls and the wait for zome calls now end with an error after `NetworkConfig.RequestTimeoutS` (60 seconds by default; 15 times that for installs) instead of waiting for ever.
+- Fixed: records kept for each request are removed once it is answered, times out or the connection closes.
+- Changed: logs record the size of messages, signals and returned entries, not their contents.
+- Fixed: a HoloNETDNA file that cannot be read is reported in a warning (and `HoloNETDNAManager.LoadError`) instead of being ignored silently.
+- Fixed: a cached zome result is only returned for the same id, zome, function and arguments, and errors are not cached.
+- Changed: `HoloNETDNA.LogToFile` is now false by default. Writing every line to one locked file slowed busy apps; set it to true to get the log file.
+- Fixed: decoding a returned entry took time and memory that grew with the square of its size.
+- The Holochain conductor is started directly with an argument list on every system, not through a command shell.
+
 ## v4.6.6 - 2026-12-14 (HyperNET: tested end to end)
 
 Improvements to HyperNET. Nothing else in HoloNET changed. HoloNET supports Holochain 0.7.1 and 0.7.0, as before.

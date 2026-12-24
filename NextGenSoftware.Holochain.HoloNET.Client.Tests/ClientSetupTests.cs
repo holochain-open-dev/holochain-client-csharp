@@ -49,7 +49,10 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
 
                 Assert.Null(HoloNETDNAManager.LoadDNA(Path.Combine(dir, "missing.json")));
                 File.WriteAllText(Path.Combine(dir, "bad.json"), "{ not json");
+                Assert.Null(HoloNETDNAManager.LoadDNA(Path.Combine(dir, "missing.json")));
+                Assert.Null(HoloNETDNAManager.LoadError);
                 Assert.Null(HoloNETDNAManager.LoadDNA(Path.Combine(dir, "bad.json")));
+                Assert.Contains("bad.json", HoloNETDNAManager.LoadError);
                 Assert.Throws<ArgumentNullException>(() => HoloNETDNAManager.LoadDNA(null));
                 Assert.Throws<ArgumentNullException>(() => HoloNETDNAManager.SaveDNA(null, dna));
                 Assert.Throws<ArgumentNullException>(() => HoloNETDNAManager.SaveDNA(path, null));

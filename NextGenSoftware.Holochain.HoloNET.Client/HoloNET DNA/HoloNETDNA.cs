@@ -211,9 +211,9 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         public ConsoleColor ErrorColour { get; set; } = ConsoleColor.Red;
 
         /// <summary>
-        /// Set this to true (default) if you wish HoloNET to log a log file. NOTE: This is only relevant if the built-in DefaultLogger is used.
+        /// Set this to true (default false) if you wish HoloNET to log to a log file. NOTE: This is only relevant if the built-in DefaultLogger is used.
         /// </summary>
-        public bool LogToFile { get; set; } = true;
+        public bool LogToFile { get; set; } = false;
 
         /// <summary>
         /// This is the max file size the log file can be (in bytes) before it creates a new file. The default is 1000000 bytes (1 MB).

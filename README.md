@@ -1706,7 +1706,7 @@ The DefaultLogger has the following options that can also be configured:
 | LogDirectory                        | The directory where logs will be created.                                            |
 | LogFileName                         | The name of the log file to create.                                                  |
 | LogToConsole                        | Set this to true to log to the console. The default is true.                         |
-| LogToFile                           | Set this to true to log to the file. The default is true.                            |
+| LogToFile                           | Set this to true to log to the file. The default is false.                            |
 | AddAdditionalSpaceAfterEachLogEntry | Set this to true to add additional space after each log entry. The default is false. |
 | ShowColouredLogs                    | Set this to true to enable coloured logs in the console. This default to true.       |
 | DebugColour                         | The colour to use for `Debug` log entries to the console.                            |

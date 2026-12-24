@@ -330,7 +330,13 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                 bool isPending;
 
                 lock (_requestsLock)
+                {
                     isPending = _pendingRequests.Remove(id);
+
+                    // An error reply still needs its request type, which the client's error handler removes.
+                    if (response.HoloNETResponseType != HoloNETResponseType.Error)
+                        _requestTypeLookup.Remove(id);
+                }
 
                 if (HoloNETDNA.EnforceRequestToResponseIdMatchingBehaviour != EnforceRequestToResponseIdMatchingBehaviour.Ignore
                     && !isSignal // signals are unsolicited and carry no request id
