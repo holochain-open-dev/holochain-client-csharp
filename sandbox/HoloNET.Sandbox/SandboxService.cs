@@ -153,17 +153,24 @@ namespace HoloNETSandbox
         }
 
         // ---- the shared board --------------------------------------------------------------------------------------------------
+        // A message's key is never written twice, so what was read once is kept: without this every read of a full board made
+        // 21 conductor calls, one after another, and took over 30 seconds on the dev service (25 December 2026).
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string Name, string Text)> _posts = new();
+
         public Task<List<object>> ReadBoardAsync() => ReadAsync(async () =>
         {
             var messages = new List<object>();
             var keys = await CallAsync(BoardKeysAsync);
-            await EachAsync(keys.OrderByDescending(k => k, StringComparer.Ordinal).Take(20), async key =>
+            var shown = keys.OrderByDescending(k => k, StringComparer.Ordinal).Take(20).ToList();
+            await EachAsync(shown.Where(key => !_posts.ContainsKey(key)), async key =>
             {
                 var loaded = await HoloNETAPI.LoadSharedDataAsync(Board, key);
                 if (loaded.Result == null) return;       // trimmed from the board while it was being read
-                var (name, text) = SandboxRules.ReadPost(loaded.Result);
-                messages.Add(new { id = key, name, text });
+                _posts[key] = SandboxRules.ReadPost(loaded.Result);
             });
+            foreach (var key in _posts.Keys.Except(keys)) _posts.TryRemove(key, out _);       // no longer on the board
+            foreach (var key in shown)
+                if (_posts.TryGetValue(key, out var post)) messages.Add(new { id = key, name = post.Name, text = post.Text });
             return messages;
         });
 
@@ -176,6 +183,7 @@ namespace HoloNETSandbox
                 string key = DateTime.UtcNow.Ticks.ToString("D19") + "-" + Guid.NewGuid().ToString("N")[..4];
                 var saved = await HoloNETAPI.SaveSharedDataAsync(Board, key, post.Name + "|" + post.Text);
                 if (!saved.IsSuccess) throw new SandboxException(502, "Holochain did not save it: " + saved.Message);
+                _posts[key] = SandboxRules.ReadPost(post.Name + "|" + post.Text);
                 var keys = await BoardKeysAsync();
                 foreach (string old in keys.OrderBy(k => k, StringComparer.Ordinal).Take(Math.Max(0, keys.Count - SandboxRules.MaxBoardMessages)))
                     await HoloNETAPI.DeleteSharedDataAsync(Board, old);
