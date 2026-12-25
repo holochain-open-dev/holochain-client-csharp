@@ -25,7 +25,7 @@ namespace HoloNETSandbox
         public string State => _state;
 
         /// <summary>
-        /// What a visitor is told, without waiting for anything: "asleep" (nothing running), "waking" (a wake was asked for and the start has not begun),
+        /// What a visitor is told, without waiting for anything: "asleep" (nothing running, or still stopping: the next use starts a fresh one), "waking" (a wake was asked for and the start has not begun),
         /// "starting" (the conductor is starting), "ready", or "error" (the latest start failed, with its message).
         /// </summary>
         public (string State, string Message) Status()
