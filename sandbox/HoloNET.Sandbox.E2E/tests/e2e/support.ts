@@ -1,4 +1,5 @@
-import { resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { expect, test, type Browser, type BrowserContext, type Page, type Route } from '@playwright/test';
 
 export const WEB4 = process.env.SANDBOX_WEB4_URL ?? 'https://dev.api.web4.oasisomniverse.one';
@@ -24,10 +25,49 @@ export async function newPage(browser: Browser, baseURL: string): Promise<{ cont
   const context = await browser.newContext({ viewport: viewport ?? { width: 1440, height: 900 }, userAgent, deviceScaleFactor, isMobile, hasTouch, baseURL });
   // The page under test is the one in this repository, not whatever the dev service has deployed: its API calls still go to the real backends.
   await context.route(u => u.origin === new URL(baseURL).origin && (u.pathname === '/' || u.pathname === '/index.html'), r => r.fulfill({ path: PAGE, contentType: 'text/html; charset=utf-8' }));
+  await reuseVisitor(context);
   await context.tracing.start({ screenshots: true, snapshots: true });
   const page = await context.newPage(), errors: string[] = [];
   page.on('pageerror', e => errors.push('script error: ' + e.message));
   return { context, page, errors };
+}
+
+// One demo visitor per browser, size and backend for the whole run: WEB4 creates only 20 an hour for one address. The first creation is
+// real and its answer is kept (in a file, because a failed test restarts the worker). A visitor the backend refuses (401, also when a test
+// stubs one) is forgotten, so the next creation is real again. A reused visitor starts with no saved keys, as a new one would.
+async function reuseVisitor(context: BrowserContext) {
+  const folder = join(test.info().project.outputDir, '.visitors', test.info().project.name);
+  const file = (url: string) => join(folder, new URL(url).host.replace(/[^a-z0-9.-]/gi, '_') + '.json');
+  context.on('response', r => { if (r.status() === 401 && r.url().includes('/api/sandbox/')) rmSync(file(r.url()), { force: true }); });
+  await context.route(/\/api\/sandbox\/session$/, async route => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const url = route.request().url(), kept = file(url);
+    if (existsSync(kept)) {
+      const saved: { headers: Record<string, string>; body: string } = JSON.parse(readFileSync(kept, 'utf8'));
+      if (await emptied(context, url.replace(/session$/, 'holonet/data'), unwrap(JSON.parse(saved.body)).jwtToken))
+        return route.fulfill({ status: 200, headers: saved.headers, body: saved.body });
+      rmSync(kept, { force: true });
+    }
+    const response = await route.fetch(), body = await response.text();
+    if (response.ok()) { mkdirSync(folder, { recursive: true }); writeFileSync(kept, JSON.stringify({ headers: response.headers(), body })); }
+    await route.fulfill({ response, body });
+  });
+}
+
+function unwrap(data: any): any {
+  while (data && data.result && typeof data.result === 'object') data = data.result;
+  return data;
+}
+
+/** Deletes the visitor's saved keys. False when the backend no longer accepts the visitor. */
+async function emptied(context: BrowserContext, url: string, token: string): Promise<boolean> {
+  const headers = { Authorization: 'Bearer ' + token };
+  const listed = await context.request.get(url, { headers, timeout: 240_000 });
+  if (!listed.ok()) return false;
+  let data = await listed.json();
+  while (data && !Array.isArray(data)) data = data.result;
+  for (const item of data ?? []) await context.request.delete(url + '/' + encodeURIComponent(item.key), { headers });
+  return true;
 }
 
 export async function chooseMode(page: Page, mode: ModeId) {

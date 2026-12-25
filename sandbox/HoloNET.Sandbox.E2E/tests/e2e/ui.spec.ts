@@ -23,7 +23,7 @@ async function expectBusy(page: Page, button: string, text: RegExp) {
 }
 
 async function shot(page: Page, mode: ModeId, id: string) {
-  const size = test.info().project.name;      // chromium-desktop, chromium-tablet or chromium-phone
+  const size = test.info().project.name;      // engine-size, for example firefox-phone
   const def = SCREENS.find(s => s.id === id && s.modes.includes(mode));
   expect(def, `${mode}/${id} is in the inventory`).toBeTruthy();
   await page.evaluate(() => (document as any).fonts.ready);
@@ -35,9 +35,9 @@ async function shot(page: Page, mode: ModeId, id: string) {
   await page.screenshot({ path: `.gallery-shots/${screenKey(mode, id)}-${size}.png`, fullPage: true, animations: 'disabled', caret: 'hide' });
   await expect.soft(page).toHaveScreenshot(`${screenKey(mode, id)}.png`, {
     fullPage: true, animations: 'disabled', caret: 'hide', maxDiffPixelRatio: 0.01,
-    stylePath: /^start-(waking|conductor)/.test(id) ? undefined : /^compare-(running|done)/.test(id) ? ['tests/e2e/hide-wait.css', 'tests/e2e/fix-compare.css'] : /^hypernet-(running|finished)/.test(id) ? ['tests/e2e/hide-wait.css', 'tests/e2e/fix-hypernet.css'] : 'tests/e2e/hide-wait.css',      // the screens about the wait panel are stubbed, so they keep it
+    stylePath: /^start-(waking|conductor)/.test(id) ? undefined : id === 'record-result' ? ['tests/e2e/hide-wait.css', 'tests/e2e/fix-record.css'] : id === 'compare-running' ? ['tests/e2e/hide-wait.css', 'tests/e2e/fix-compare.css', 'tests/e2e/fix-compare-running.css'] : id === 'compare-done' ? ['tests/e2e/hide-wait.css', 'tests/e2e/fix-compare.css'] : /^hypernet-(running|finished)/.test(id) ? ['tests/e2e/hide-wait.css', 'tests/e2e/fix-hypernet.css'] : 'tests/e2e/hide-wait.css',      // the screens about the wait panel are stubbed, so they keep it
     // What the real backends fill in differently every time: output, figures, times, other visitors' messages. Their boxes are still checked and shown.
-    mask: ['#wait-secs', '#record-out', '#demo-out', '#hn-figures', '#hn-messages', '#hn-log', '#zone', '#board-list', '#cmp-out', '#cmp-state'].map(s => page.locator(s)),
+    mask: ['#wait-secs', '#record-out', '#demo-out', '#hn-figures', '#hn-messages', '#hn-log', '#zone', '#board-list', '#cmp-out', '#cmp-state', ...(/^compare-(running|done)/.test(id) ? ['.status'] : [])].map(s => page.locator(s)),
   });
 }
 
@@ -172,7 +172,9 @@ for (const mode of ['web4', 'standalone'] as ModeId[]) {
       await expect.poll(gate.held).toBe(true);
       await shot(page, mode, 'demo-running');
       await gate.release();
-      await expect(page.locator('#demo-out')).toHaveText(/shared score = 9001/, { timeout: 120_000 });
+      await expect(page.locator('#demo-out')).not.toHaveText('Running on the conductor...', { timeout: 120_000 });
+      await expect(page.locator('#demo-err'), 'the demo run reported no error').toBeEmpty();      // so a failure names what the page was told
+      await expect(page.locator('#demo-out')).toHaveText(/shared score = 9001/);
       await shot(page, mode, 'demo-result');
       await failFirst(page, /\/holonet\/demos\/api$/, 'POST');
       await page.locator('#demo-run').click();
@@ -228,7 +230,9 @@ test.describe('UI: compare and your own sandbox', () => {
     await expectBusy(page, '#cmp-run', /Measuring\.\.\./);
     await expect(page.locator('#cmp-state')).toHaveText(/^(With WEB4|Standalone): .* \d+ s$/);
     await shot(page, 'web4', 'compare-running');
-    await expect(page.locator('#cmp-state')).toHaveText('Done. Both modes were measured, one after the other.', { timeout: 9 * 60_000 });
+    await expect(page.locator('#cmp-state')).toHaveText(/^(Done|Only one|Neither)/, { timeout: 9 * 60_000 });
+    await expect(page.locator('#cmp-err'), 'both modes were measured').toBeEmpty();      // names the mode and the error when one could not be
+    await expect(page.locator('#cmp-state')).toHaveText('Done. Both modes were measured, one after the other.');
     await expect(page.locator('#cmp-out [data-mode]')).toHaveCount(2);
     await shot(page, 'web4', 'compare-done');
     await context.close();

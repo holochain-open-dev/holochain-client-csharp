@@ -24,8 +24,15 @@ concurrency:
 
 jobs:
   e2e:
+    name: e2e (${{ matrix.engine }}, ${{ matrix.size }})
     runs-on: ubuntu-latest
-    timeout-minutes: 120      # three sizes, one after the other
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 1         # one run at a time, each on its own runner: the backends limit what one address may do (WEB4 allows 20 demo avatars an hour), and one engine at three sizes goes over it
+      matrix:
+        engine: [chromium, firefox, webkit]
+        size: [desktop, tablet, phone]
     defaults:
       run:
         working-directory: sandbox/HoloNET.Sandbox.E2E
@@ -40,18 +47,57 @@ jobs:
           cache: npm
           cache-dependency-path: sandbox/HoloNET.Sandbox.E2E/package-lock.json
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
       - name: Run the tests against the approved baselines
         if: ${{ !inputs.approve }}
-        run: npx playwright test
+        run: npx playwright test --project=${{ matrix.engine }}-${{ matrix.size }}
       - name: Approved run, re-take the baselines (stage 1 tests run too and must pass)
         if: ${{ inputs.approve }}
-        run: npx playwright test --update-snapshots
-      - name: Build the review gallery
+        run: npx playwright test --update-snapshots --project=${{ matrix.engine }}-${{ matrix.size }}
+      # Only this job's baselines are uploaded: the others it checked out are the old ones.
+      - name: Keep this project's approved baselines and screens for the gallery
         if: ${{ inputs.approve }}
-        run: node scripts/build-gallery.mjs linux
+        uses: actions/upload-artifact@v4
+        with:
+          name: approved-${{ matrix.engine }}-${{ matrix.size }}
+          include-hidden-files: true   # .gallery-shots is a dot folder, and is what the gallery is built from
+          path: |
+            sandbox/HoloNET.Sandbox.E2E/tests/e2e/__screenshots__/*-${{ matrix.engine }}-${{ matrix.size }}-linux.png
+            sandbox/HoloNET.Sandbox.E2E/.gallery-shots/*.png
+          retention-days: 1
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sandbox-e2e-failure-${{ matrix.engine }}-${{ matrix.size }}
+          path: |
+            sandbox/HoloNET.Sandbox.E2E/test-results
+            sandbox/HoloNET.Sandbox.E2E/playwright-report
+          retention-days: 30
+
+  gallery:
+    name: Build the review gallery
+    if: ${{ inputs.approve }}
+    needs: e2e
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sandbox/HoloNET.Sandbox.E2E
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: sandbox/HoloNET.Sandbox.E2E/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium   # encodes the gallery pictures
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: approved-*
+          merge-multiple: true
+          path: sandbox/HoloNET.Sandbox.E2E
+      - run: node scripts/build-gallery.mjs linux
       - name: Keep the approved baselines and gallery to commit
-        if: ${{ inputs.approve }}
         uses: actions/upload-artifact@v4
         with:
           name: approved-ui
@@ -59,11 +105,3 @@ jobs:
             sandbox/HoloNET.Sandbox.E2E/tests/e2e/__screenshots__/*-linux.png
             sandbox/HoloNET.Sandbox.E2E/tests/e2e/gallery/index.html
           retention-days: 7
-      - if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: sandbox-e2e-failure
-          path: |
-            sandbox/HoloNET.Sandbox.E2E/test-results
-            sandbox/HoloNET.Sandbox.E2E/playwright-report
-          retention-days: 30

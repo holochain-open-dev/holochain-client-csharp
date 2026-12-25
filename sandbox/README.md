@@ -36,6 +36,7 @@ They are temporary: when the sandbox stops, everything in them, the board includ
 No conductor, relay or Holochain agent runs until a visitor does something that needs one. Opening the page or asking for the status does not start it. After 10 minutes without use everything is stopped and
 its memory is given back; the next action starts a fresh, empty one. An open page, status requests and the service's own checks are not use; a running demo is. The page shows how long a start has taken so far and how long the last one took.
 `GET holonet/status` never waits for a start: it answers at once with `state` `asleep`, `waking`, `starting`, `ready` or `error` (with a `message`), and `?wake=true` starts the conductor in the background. The page polls it every 1.5 s while it is not ready.
+A busy conductor is not an error: while another call is on its way the status stays `ready`. Calls go one at a time, and a list or board read gives up its turn between items.
 
 Standalone, the service does this itself (`OnDemand.cs`). With WEB4, WEB4 starts and stops both this service and the conductor.
 
@@ -87,7 +88,7 @@ docker run -p 5000:5000 holonet-sandbox
 ## Tests
 
 ```bash
-dotnet test sandbox/HoloNET.Sandbox.UnitTests                # rules and arithmetic, no conductor
+dotnet test sandbox/HoloNET.Sandbox.UnitTests                # rules, arithmetic and the HTTP routes, no conductor
 dotnet test sandbox/HoloNET.Sandbox.IntegrationTests         # every feature against a real conductor
 dotnet run --project sandbox/HoloNET.Sandbox.TestHarness -- http://localhost:5000 2     # two visitors against a running service; a third number repeats HyperNET runs that many times, a fourth sets the players in each (2 to 6)
 cd sandbox/browser-check && npm install && npx playwright install chromium && node check.mjs http://localhost:5000

@@ -1,2 +1,6 @@
 /* The comparison table's height depends on what was measured, so the baseline gives it a fixed box (its content is masked; the gallery shows it as it was). */
 #cmp-out { height: 1100px; overflow: hidden; }
+/* The comparison is run without starting the sandbox, so the status line and the Start button above it show whatever the real conductor happens to be
+   doing (asleep, running, waking), which changes the page's height. The baseline gives the status a fixed box (masked) and leaves the button out. */
+.status { width: 100%; height: 72px; overflow: hidden; }
+#start { display: none !important; }

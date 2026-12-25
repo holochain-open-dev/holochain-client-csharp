@@ -1,0 +1,3 @@
+/* The record shows a random ActionHash and id, so how many lines it wraps to differs from run to run. The baseline gives the box its full height
+   (its content is masked; the gallery shows it as it was). */
+#record-out { height: 320px; overflow: hidden; }
