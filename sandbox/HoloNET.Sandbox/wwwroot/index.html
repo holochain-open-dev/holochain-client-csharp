@@ -408,7 +408,7 @@ double? roundTrip = await session.PingAsync(bob);</pre>
     var m = mode, done = startMode(m);
     say('start-err', ''); enable(); show(null, 'Starting...');
     try { await done; if (m === mode) { enable(); await check(); await refreshStore(); await refreshBoard(); } }
-    catch (e) { waitOff(false); if (m === mode) { enable(); show(false, 'The sandbox did not start'); fail('start-err', e, start); } }
+    catch (e) { waitOff(false); if (m === mode) { enable(); show(false, e.status === 429 ? 'Too many new visitors from your address' : 'The sandbox did not start'); fail('start-err', e, start); } }
   }
   $('start').addEventListener('click', function () { return withBusy($('start'), 'Starting...', start); });
 
