@@ -243,7 +243,8 @@ public class OnDemandConductorTests : IClassFixture<SleepySandboxHost>
 
             var end = DateTime.UtcNow.AddSeconds(60);
             while (await State(a) != "asleep") { Assert.True(DateTime.UtcNow < end, "It did not stop."); await Task.Delay(500); }     // asking does not keep it running
-            Assert.Empty(Running());
+            // "asleep" is said while the processes are still being stopped, so give them until the same deadline to exit.
+            while (Running().Length > 0) { Assert.True(DateTime.UtcNow < end, "Its processes did not exit."); await Task.Delay(100); }
         }
 
         await Save(a, "before the crash");
