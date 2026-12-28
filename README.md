@@ -1807,6 +1807,8 @@ Task<InstallEnableSignAndAttachHappEventArgs> InstallEnableSignAndAttachHappAsyn
 
 **Composite helper** — performs in sequence: `GenerateAgentPubKey` (if no agentKey supplied) → `InstallApp` → `EnableApp` → `AuthorizeSigningCredentials` → `AttachAppInterface`. Returns a single `InstallEnableSignAndAttachHappEventArgs` with the app info, agent pub key, cell IDs, and the attached port. This is the recommended entry point for installing a new hApp.
 
+> **Keep the app that's there.** Versions up to and including 4.6.6 delete an app that's already installed, with its agent key and usually its data, unless you pass `uninstallhAppIfAlreadyInstalled: false`. Always pass it. Pass `true` only when you want to start again from nothing.
+
 <a name="installenablesignattachandconnecttohappasync"></a>
 ##### InstallEnableSignAttachAndConnectToHappAsync
 
@@ -1816,6 +1818,8 @@ Task<InstallEnableSignAttachAndConnectToHappEventArgs> InstallEnableSignAttachAn
 ```
 
 Same as above but also creates and returns a connected `HoloNETClient` instance (app websocket) ready to make zome calls immediately. The most convenient way to go from a `.happ` file to fully connected and ready to call zomes.
+
+> **Keep the app that's there.** Versions up to and including 4.6.6 delete an app that's already installed, with its agent key and usually its data, unless you pass `uninstallhAppIfAlreadyInstalled: false`. Always pass it. Pass `true` only when you want to start again from nothing.
 
 <a name="generateagentpubkeyasync"></a>
 ##### GenerateAgentPubKeyAsync

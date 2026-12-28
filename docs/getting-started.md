@@ -39,7 +39,7 @@ var dna = new HoloNETDNA { EmbeddedHolochainVersion = EmbeddedHolochainVersion.V
 The admin client does the whole Holochain 0.7.0 and 0.7.1 setup in one call:
 
 1. Generates an agent key.
-2. Installs the `.happ` (or keeps it if it's already installed).
+2. Installs the `.happ` (or keeps it if it's already installed, when you pass `uninstallhAppIfAlreadyInstalled: false`).
 3. Enables it.
 4. Grants zome-call signing.
 5. Attaches an app interface and issues the app authentication token.
@@ -52,7 +52,7 @@ using NextGenSoftware.Holochain.HoloNET.Client;
 var admin = new HoloNETClientAdmin(new HoloNETDNA { HolochainConductorMode = HolochainConductorModeEnum.UseEmbedded });
 await admin.ConnectAsync();
 
-var app = await admin.InstallEnableSignAttachAndConnectToHappAsync("my-app", @"C:\hApps\my-app.happ", "my-role");
+var app = await admin.InstallEnableSignAttachAndConnectToHappAsync("my-app", @"C:\hApps\my-app.happ", "my-role", uninstallhAppIfAlreadyInstalled: false);
 if (!app.IsAppConnected)
     throw new Exception(app.Message);
 
@@ -64,6 +64,8 @@ if (result.IsError)
 else
     Console.WriteLine(result.ZomeReturnHash); // the new record's ActionHash
 ```
+
+> **Keep the app that's there.** Versions up to and including 4.6.6 delete an app that's already installed, with its agent key and usually its data, unless you pass `uninstallhAppIfAlreadyInstalled: false`. Always pass it. Pass `true` only when you want to start again from nothing.
 
 On an Android phone use the Holochain runtime on the phone (the shared [Holochain Service Runtime](https://github.com/NextGenSoftwareUK/android-service-runtime) or a built-in conductor, as Our World does through the OASIS Edge runtime ([Edge Runtime only](https://github.com/NextGenSoftwareUK/OASIS/releases/tag/OASIS-Edge-Runtime-v1.2.0), [OGEngineClient + Edge](https://github.com/NextGenSoftwareUK/OASIS/releases/tag/OGEngineClient-Edge-v2.1.0), [OGEngineClient + Edge + Unity](https://github.com/NextGenSoftwareUK/OASIS/releases/tag/OASIS-Edge-Unity-v1.1.0), [OGEngineClient RemoteOnly](https://github.com/NextGenSoftwareUK/OASIS/releases/tag/OGEngineClient-RemoteOnly-v2.1.0))); the `holonet-android` template wires it in ([details](templates.md#running-on-mobile-and-in-the-browser)). Android and iOS runtime libraries for apps: [Holochain 0.7 for OASIS: Android + iOS (oasis-holochain-0.7-v1.1.0)](https://github.com/NextGenSoftwareUK/android-service-runtime/releases/tag/oasis-holochain-0.7-v1.1.0) (the templates download the Android ones on the first build).
 

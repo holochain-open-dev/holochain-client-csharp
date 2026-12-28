@@ -42,12 +42,14 @@ HoloNETConnectedEventArgs connected = await admin.ConnectAsync();
 
 **The one-call install.** `InstallEnableSignAttachAndConnectToHappAsync(appId, happPath, roleName)` does every step Holochain 0.7.0 and 0.7.1 need:
 
-1. Generates an agent key and installs the app. An app that's already installed is kept, with its agent, unless you pass `uninstallhAppIfAlreadyInstalled: true`.
+1. Generates an agent key and installs the app. Pass `uninstallhAppIfAlreadyInstalled: false` to keep an app that's already installed, with its agent.
 2. Enables it.
 3. Creates signing credentials and an **assigned** zome-call grant.
 4. Attaches an app interface.
 5. Issues an app authentication token.
 6. Returns a connected `HoloNETClientAppAgent` in `HoloNETClientAppAgent`.
+
+> **Keep the app that's there.** Versions up to and including 4.6.6 delete an app that's already installed, with its agent key and usually its data, unless you pass `uninstallhAppIfAlreadyInstalled: false`. Always pass it. Pass `true` only when you want to start again from nothing.
 
 Use `InstallEnableSignAndAttachHappAsync` if you want to connect the app client yourself.
 

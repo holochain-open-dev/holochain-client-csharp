@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Changed: an installed app is kept by default.** `InstallEnableSignAndAttachHappAsync`, `InstallEnableSignAttachAndConnectToHappAsync` and their synchronous versions used to delete an app already installed under the same id, with its agent key and data, unless you passed `uninstallhAppIfAlreadyInstalled: false`. The default is now `false`, as the guides already said.
+- **What to check when you upgrade:** if you relied on the old reset, for example to try a rebuilt hApp under the same id, pass `uninstallhAppIfAlreadyInstalled: true`. Without it you keep using the version already installed.
+
 ## v4.6.6 - 2026-12-14 (HyperNET: tested end to end)
 
 Improvements to HyperNET. Nothing else in HoloNET changed. HoloNET supports Holochain 0.7.1 and 0.7.0, as before.
