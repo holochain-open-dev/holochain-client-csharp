@@ -81,6 +81,38 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
         };
 
         [SkippableFact]
+        public async Task Live_InstallingAgain_KeepsTheAppItsAgentAndItsData_UnlessAskedToDeleteIt()
+        {
+            RequireConductorAndHapp();
+            await WithInstalledApp(async (admin, appId, app) =>
+            {
+                string username = "keep-" + Guid.NewGuid().ToString("N").Substring(0, 8);
+                var created = await Step("create_avatar", app.HoloNETClientAppAgent.CallZomeFunctionAsync("oasis", "create_avatar", NewAvatar(username)));
+                Assert.False(created.IsError, "create_avatar: " + created.Message);
+
+                var again = await Step("install again", admin.InstallEnableSignAttachAndConnectToHappAsync(appId, HappPath, "oasis"), 180);
+                Assert.True(again.IsAppConnected, "install again: " + again.Message);
+                try
+                {
+                    Assert.Equal(app.AgentPubKey, again.AgentPubKey);
+                    var loaded = await Step("get_avatar_by_username", again.HoloNETClientAppAgent.CallZomeFunctionAsync("oasis", "get_avatar_by_username", username));
+                    Assert.False(loaded.IsError, "get_avatar_by_username: " + loaded.Message);
+                    Assert.Equal(username, loaded.KeyValuePair["username"]);
+                }
+                finally
+                {
+                    await again.HoloNETClientAppAgent.DisconnectAsync();
+                }
+
+                var reset = await Step("delete and install", admin.InstallEnableSignAttachAndConnectToHappAsync(appId, HappPath, "oasis",
+                    uninstallhAppIfAlreadyInstalled: true), 180);
+                Assert.True(reset.IsAppConnected, "delete and install: " + reset.Message);
+                await reset.HoloNETClientAppAgent.DisconnectAsync();
+                Assert.NotEqual(app.AgentPubKey, reset.AgentPubKey);
+            });
+        }
+
+        [SkippableFact]
         public async Task Live_ZomeCallsReturningRecords_DecodeEntryFields()
         {
             RequireConductorAndHapp();

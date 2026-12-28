@@ -39,11 +39,13 @@ var admin = new HoloNETClientAdmin(new HoloNETDNA
 });
 await admin.ConnectAsync();
 
-var app = await admin.InstallEnableSignAttachAndConnectToHappAsync("my-first-app", "oasis.happ", "oasis");
+var app = await admin.InstallEnableSignAttachAndConnectToHappAsync("my-first-app", "oasis.happ", "oasis", uninstallhAppIfAlreadyInstalled: false);
 if (!app.IsAppConnected) throw new Exception(app.Message);
 var client = app.HoloNETClientAppAgent;
 Console.WriteLine("My agent: " + app.AgentPubKey);
 ```
+
+> **Keep the app that's there.** Versions up to and including 4.6.6 delete an app that's already installed, with its agent key and usually its data, unless you pass `uninstallhAppIfAlreadyInstalled: false`. Always pass it. Pass `true` only when you want to start again from nothing.
 
 That one call does everything Holochain 0.7.0 and 0.7.1 need:
 1. Generates an agent key.
