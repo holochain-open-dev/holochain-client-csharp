@@ -27,7 +27,7 @@ fi
 [ -f "$SRC/Cargo.toml" ] || { echo "generation failed"; exit 1; }
 
 WSRC=$(wsl -e wslpath -a "$(cygpath -w "$SRC")" | tr -d '\r')
-wsl -e bash -lc "cd '$WSRC' && CARGO_TARGET_DIR=\$HOME/holonet-generated-target-$TAG CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_LINKER=\$HOME/bin/wasm-ld RUSTFLAGS='--cfg getrandom_backend=\"custom\"' cargo build --release --target wasm32-unknown-unknown 2>&1 | grep -E '^(error|warning: unused)|Finished' | head -20"
+wsl -e bash -lc "cd '$WSRC' && CARGO_TARGET_DIR=\$HOME/holonet-generated-target-$TAG CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_LINKER=\$HOME/bin/wasm-ld RUSTFLAGS='--cfg getrandom_backend=\"custom\" -C link-arg=--allow-undefined' cargo build --release --target wasm32-unknown-unknown 2>&1 | grep -E '^(error|warning: unused)|Finished' | head -20"
 W=$(wsl -e bash -lc "wslpath -w \$HOME/holonet-generated-target-$TAG/wasm32-unknown-unknown/release" | tr -d '\r')
 [ -f "$W\\game.wasm" ] || { echo "cargo build failed"; exit 1; }
 
