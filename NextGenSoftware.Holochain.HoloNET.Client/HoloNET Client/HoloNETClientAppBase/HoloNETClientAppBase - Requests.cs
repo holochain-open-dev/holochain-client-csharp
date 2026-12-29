@@ -708,7 +708,8 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                     return new ZomeFunctionCallBackEventArgs() { EndPoint = EndPoint, Id = id, Zome = zome, ZomeFunction = function, IsError = true, Message = "The AgentPubKey cannot be empty, please either set manually in the HoloNETDNA.DnaHash property or wait till the ReadyForZomeCalls event is fired before attempting to make a zome call." };
                 //throw new InvalidOperationException("The AgentPubKey cannot be empty, please either set manually in the HoloNETDNA.AgentPubKey property or wait till the ReadyForZomeCalls event is fired before attempting to make a zome call.");
 
-                Logger.Log($"Calling Zome Function {function} on Zome {zome} with Id {id} On Holochain Conductor...", LogType.Info, true);
+                if (Logger.IsEnabled(LogType.Info))
+                    Logger.Log($"Calling Zome Function {function} on Zome {zome} with Id {id} On Holochain Conductor...", LogType.Info, true);
 
                 // A result is cached for this call: the same id, zome, function and arguments. Reusing an id for a different call asks the conductor.
                 string cacheKey = cachReturnData ? string.Join("|", id, zome, function, Convert.ToBase64String(MessagePack.MessagePackSerializer.Serialize(paramsObject))) : null;
@@ -723,7 +724,8 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                     if (_zomeReturnDataLookup.ContainsKey(cacheKey))
                     {
                         Logger.Log("Caching Enabled so returning data from cache...", LogType.Info);
-                        Logger.Log(string.Concat("Id: ", _zomeReturnDataLookup[cacheKey].Id, ", Zome: ", _zomeReturnDataLookup[cacheKey].Zome, ", Zome Function: ", _zomeReturnDataLookup[cacheKey].ZomeFunction, ", Raw Zome Return Data: ", _zomeReturnDataLookup[cacheKey].RawZomeReturnData, ", Zome Return Data: ", _zomeReturnDataLookup[cacheKey].ZomeReturnData, ", JSON Raw Data: ", _zomeReturnDataLookup[cacheKey].RawJSONData), LogType.Info);
+                        if (Logger.IsEnabled(LogType.Info))
+                            Logger.Log(string.Concat("Id: ", _zomeReturnDataLookup[cacheKey].Id, ", Zome: ", _zomeReturnDataLookup[cacheKey].Zome, ", Zome Function: ", _zomeReturnDataLookup[cacheKey].ZomeFunction, ", Raw Zome Return Data: ", _zomeReturnDataLookup[cacheKey].RawZomeReturnData, ", Zome Return Data: ", _zomeReturnDataLookup[cacheKey].ZomeReturnData, ", JSON Raw Data: ", _zomeReturnDataLookup[cacheKey].RawJSONData), LogType.Info);
                         //Logger.Log(string.Concat("Id: ", _zomeReturnDataLookup[cacheKey].Id, ", Zome: ", _zomeReturnDataLookup[cacheKey].Zome, ", Zome Function: ", _zomeReturnDataLookup[cacheKey].ZomeFunction, ", Is Zome Call Successful: ", _zomeReturnDataLookup[cacheKey].IsCallSuccessful ? "True" : "False", ", Raw Zome Return Data: ", _zomeReturnDataLookup[cacheKey].RawZomeReturnData, ", Zome Return Data: ", _zomeReturnDataLookup[cacheKey].ZomeReturnData, ", JSON Raw Data: ", _zomeReturnDataLookup[cacheKey].RawJSONData), LogType.Info);
 
                         if (callback != null)

@@ -12,15 +12,10 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
     {
         protected virtual IHoloNETResponse ProcessDataReceived(WebSocket.DataReceivedEventArgs dataReceivedEventArgs)
         {
-            string rawBinaryDataAsString = "";
-            string rawBinaryDataDecoded = "";
             IHoloNETResponse response = null;
 
             try
             {
-                rawBinaryDataAsString = DataHelper.ConvertBinaryDataToString(dataReceivedEventArgs.RawBinaryData);
-                rawBinaryDataDecoded = DataHelper.DecodeBinaryDataAsUTF8(dataReceivedEventArgs.RawBinaryData);
-
                 response = DecodeDataReceived(dataReceivedEventArgs.RawBinaryData, dataReceivedEventArgs);
 
                 if (response != null && !response.IsError)
@@ -89,24 +84,16 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             try
             {
                 string id = "";
-                string rawBinaryDataAfterMessagePackDecodeAsString = "";
-                string rawBinaryDataAfterMessagePackDecodeDecoded = "";
+                string problem = null;
 
-                byte[] data = rawBinaryData.ToArray();
-                rawBinaryData.CopyTo(data, 0);
-
-
-                response = MessagePackSerializer.Deserialize<HoloNETResponse>(data, messagePackSerializerOptions);
+                response = MessagePackSerializer.Deserialize<HoloNETResponse>(rawBinaryData, messagePackSerializerOptions);
                 // Read only "type": deserialising the whole payload as dynamic throws for hash-keyed maps (UntrustedData).
                 string responseType = response.data != null && response.data.Length > 0 ? ReadResponseType(response.data) : null;
 
                 id = response.id.ToString();
-                rawBinaryDataAfterMessagePackDecodeAsString = DataHelper.ConvertBinaryDataToString(response.data);
-                rawBinaryDataAfterMessagePackDecodeDecoded = DataHelper.DecodeBinaryDataAsUTF8(response.data);
 
-                Logger.Log($"Id: {response.id} Type: {response.type}: {response.type} Internal Type: {responseType}", LogType.Info);
-                //Logger.Log(string.Concat("Raw Data Bytes Received After MessagePack Decode: ", rawBinaryDataAfterMessagePackDecodeAsString), LogType.Debug);
-                //Logger.Log(string.Concat("Raw Data Bytes Decoded After MessagePack Decode: ", rawBinaryDataAfterMessagePackDecodeDecoded), LogType.Debug);
+                if (Logger.IsEnabled(LogType.Info))
+                    Logger.Log($"Id: {response.id} Type: {response.type} Internal Type: {responseType}", LogType.Info);
 
                 // Signals arrive as WireMessage::Signal (outer type "signal"); the inner type is the Signal
                 // variant ("app" | "app_direct" | "system"), so they must be routed on the outer type.
@@ -323,6 +310,13 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                     case "error":
                         response.HoloNETResponseType = HoloNETResponseType.Error;
                         break;
+
+                    // The enum's first value is ZomeResponse, so without this an unknown or empty reply was decoded as a zome call's result.
+                    default:
+                        problem = responseType == null
+                            ? $"The conductor's reply to request {id} had no data."
+                            : $"The conductor's reply to request {id} has the type '{responseType}', which this version of HoloNET does not know.";
+                        break;
                 }
 
                 holoNETDataReceivedEventArgs = CreateHoloNETArgs<HoloNETDataReceivedEventArgs>(response, dataReceivedEventArgs);
@@ -348,6 +342,13 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 
                     if (holoNETDataReceivedEventArgs.IsError)
                         holoNETDataReceivedEventArgs.Message = string.Concat(holoNETDataReceivedEventArgs.Message, " HoloNETDNA.EnforceRequestToResponseIdMatchingBehaviour is set to Error so Aborting Request.");
+                }
+
+                if (problem != null)
+                {
+                    holoNETDataReceivedEventArgs.IsError = true;
+                    holoNETDataReceivedEventArgs.Message = string.IsNullOrEmpty(holoNETDataReceivedEventArgs.Message) ? problem : $"{problem} {holoNETDataReceivedEventArgs.Message}";
+                    ReportError(problem);
                 }
 
                 response.IsError = holoNETDataReceivedEventArgs.IsError;
@@ -457,8 +458,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                 Id = response != null ? response.id.ToString() : "",
                 //IsCallSuccessful = true,
                 RawBinaryData = dataReceivedEventArgs != null ? dataReceivedEventArgs.RawBinaryData : null,
-                RawBinaryDataAsString = dataReceivedEventArgs != null ? dataReceivedEventArgs.RawBinaryDataAsString : "",
-                RawBinaryDataDecoded = dataReceivedEventArgs != null ? dataReceivedEventArgs.RawBinaryDataDecoded : "",
+                // RawBinaryDataAsString and RawBinaryDataDecoded are made from RawBinaryData when they are first read.
                 RawJSONData = dataReceivedEventArgs != null ? dataReceivedEventArgs.RawJSONData : "",
                 WebSocketResult = dataReceivedEventArgs != null ? dataReceivedEventArgs.WebSocketResult : null
             };
@@ -473,8 +473,6 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             targetArgs.IsError = sourceArgs.IsError;
             targetArgs.Message = sourceArgs.Message;
             targetArgs.RawBinaryData = sourceArgs.RawBinaryData;
-            targetArgs.RawBinaryDataDecoded = sourceArgs.RawBinaryDataDecoded;
-            targetArgs.RawBinaryDataAsString = sourceArgs.RawBinaryDataAsString;
             targetArgs.RawJSONData = sourceArgs.RawJSONData;
             targetArgs.WebSocketResult = sourceArgs.WebSocketResult;
 

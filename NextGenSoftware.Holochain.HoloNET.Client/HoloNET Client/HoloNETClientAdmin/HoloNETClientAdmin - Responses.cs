@@ -676,7 +676,6 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 
                 if (appResponse != null)
                 {
-                    string hApps = "";
                     foreach (AppInfo appInfo in appResponse.Apps)
                     {
                         AppInfoCallBackEventArgs appInfoArgs = new AppInfoCallBackEventArgs();
@@ -689,11 +688,10 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                             args.IsError = true;
                             args.Message = $"{args.Message} # {appInfoArgs.Message}";
                         }
-
-                        hApps = $"{hApps}hAPP: {appInfo.installed_app_id}, AgentPubKey: {appInfo.AgentPubKey}, DnaHash: {appInfo.DnaHash}\"\n";
                     }
 
-                    Logger.Log($"hApps:\n{hApps}", LogType.Info);
+                    if (Logger.IsEnabled(LogType.Info))
+                        Logger.Log($"hApps:\n{string.Join("\n", appResponse.Apps.Select(app => $"hAPP: {app.installed_app_id}, AgentPubKey: {app.AgentPubKey}, DnaHash: {app.DnaHash}"))}", LogType.Info);
 
                     if (args.IsError)
                         HandleError(args.Message);
@@ -722,14 +720,11 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 
                 if (appResponse != null)
                 {
-                    string dnas = "";
                     foreach (byte[] dna in appResponse.data)
-                    {
-                        dnas = $"{dnas}\n{ConvertHoloHashToString(dna)}";
                         args.Dnas.Add(dna);
-                    }
 
-                    Logger.Log($"DnaHashes's: {dnas}", LogType.Info);
+                    if (Logger.IsEnabled(LogType.Info))
+                        Logger.Log($"DnaHashes: {string.Join("\n", args.Dnas.Select(dna => ConvertHoloHashToString(dna)))}", LogType.Info);
                 }
                 else
                     HandleError(args, $"{errorMessage} appResponse failed to deserialize.");
@@ -755,17 +750,16 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 
                 if (appResponse != null)
                 {
-                    string cellIds = "";
                     foreach (object[] cell in appResponse.data)
                     {
                         byte[][] cellId = new byte[2][];
                         cellId[0] = (byte[])cell[0];
                         cellId[1] = (byte[])cell[1];
                         args.CellIds.Add(cellId);
-                        cellIds = $"{cellIds}\nCell: (DnaHash: {ConvertHoloHashToString(cellId[0])} AgentPubKey: {ConvertHoloHashToString(cellId[1])})";
                     }
 
-                    Logger.Log($"Cell Id's: {cellIds}", LogType.Info);
+                    if (Logger.IsEnabled(LogType.Info))
+                        Logger.Log($"Cell Ids: {string.Join("\n", args.CellIds.Select(cell => $"(DnaHash: {ConvertHoloHashToString(cell[0])} AgentPubKey: {ConvertHoloHashToString(cell[1])})"))}", LogType.Info);
                 }
                 else
                     HandleError(args, $"{errorMessage} appResponse failed to deserialize.");
@@ -823,7 +817,8 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                         }
                     }
 
-                    Logger.Log($"App Interfaces Listed: {string.Join(",", args.WebSocketPorts)}", LogType.Info);
+                    if (Logger.IsEnabled(LogType.Info))
+                        Logger.Log($"App Interfaces Listed: {string.Join(",", args.WebSocketPorts)}", LogType.Info);
                 }
                 else
                     HandleError(args, $"{errorMessage} appResponse failed to deserialize.");

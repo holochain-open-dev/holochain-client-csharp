@@ -1534,14 +1534,16 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 
         protected virtual void WebSocket_OnDataSent(object sender, DataSentEventArgs e)
         {
-            Logger.Log($"EVENT RAISED: DataSent: {e.RawBinaryData?.Length ?? 0} bytes", LogType.Debug);
-            OnDataSent?.Invoke(this, new HoloNETDataSentEventArgs { EndPoint = e.EndPoint, RawBinaryData = e.RawBinaryData, RawBinaryDataAsString = e.RawBinaryDataAsString, RawBinaryDataDecoded = e.RawBinaryDataDecoded });
+            if (Logger.IsEnabled(LogType.Debug))
+                Logger.Log($"EVENT RAISED: DataSent: {e.RawBinaryData?.Length ?? 0} bytes", LogType.Debug);
+            OnDataSent?.Invoke(this, new HoloNETDataSentEventArgs { EndPoint = e.EndPoint, RawBinaryData = e.RawBinaryData });
             //OnDataSent?.Invoke(this, new HoloNETDataSentEventArgs { IsCallSuccessful = e.IsCallSuccessful, EndPoint = e.EndPoint, RawBinaryData = e.RawBinaryData, RawBinaryDataAsString = e.RawBinaryDataAsString, RawBinaryDataDecoded = e.RawBinaryDataDecoded });
         }
 
         protected virtual void WebSocket_OnDataReceived(object sender, WebSocket.DataReceivedEventArgs e)
         {
-            Logger.Log($"EVENT RAISED: DataReceived: {e.RawBinaryData?.Length ?? 0} bytes", LogType.Debug);
+            if (Logger.IsEnabled(LogType.Debug))
+                Logger.Log($"EVENT RAISED: DataReceived: {e.RawBinaryData?.Length ?? 0} bytes", LogType.Debug);
             //ProcessDataReceived(e);
             IHoloNETResponse response = ProcessDataReceived(e);
 
@@ -1851,6 +1853,9 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 
         protected virtual void LogEvent(string eventName, HoloNETDataReceivedBaseEventArgs holoNETEvent, string optionalAdditionalLogDetails = "")
         {
+            if (!Logger.IsEnabled(LogType.Debug))
+                return;
+
             if (!string.IsNullOrEmpty(optionalAdditionalLogDetails))
                 optionalAdditionalLogDetails = $", {optionalAdditionalLogDetails}";
 

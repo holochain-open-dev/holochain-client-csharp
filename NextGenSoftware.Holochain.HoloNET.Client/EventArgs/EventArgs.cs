@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Net.WebSockets;
+using MessagePack;
 using NextGenSoftware.Holochain.HoloNET.Client.Interfaces;
 using NextGenSoftware.WebSocket;
 
@@ -154,12 +155,37 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 
     public class SignalCallBackEventArgs : HoloNETDataReceivedBaseEventArgs
     {
+        private string _signalDataAsString;
+
         public string AgentPubKey { get; set; }
         public string DnaHash { get; set; }
         public SignalType SignalType { get; set; }
         public ISignalData RawSignalData { get;set;}
         public Dictionary<string, object> SignalData { get; set; }
-        public string SignalDataAsString { get; set; }
+
+        /// <summary>
+        /// The signal's data as JSON, or as base64 when a direct signal's data isn't MessagePack. Made the first time it is read.
+        /// </summary>
+        public string SignalDataAsString
+        {
+            get => _signalDataAsString ??= RawSignalData == null ? null : ToText(RawSignalData.Data);
+            set => _signalDataAsString = value;
+        }
+
+        private static string ToText(byte[] data)
+        {
+            if (data == null || data.Length == 0)
+                return "";
+
+            try
+            {
+                return MessagePackSerializer.ConvertToJson(data);
+            }
+            catch (MessagePackSerializationException)
+            {
+                return Convert.ToBase64String(data);
+            }
+        }
 
         /// <summary>True for a direct signal from another agent (send_direct_signal), false for one emitted by a zome.</summary>
         public bool IsDirectSignal { get; set; }
