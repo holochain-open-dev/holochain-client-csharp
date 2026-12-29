@@ -17,6 +17,7 @@
 - Fixed: a conductor reply that is empty, or of a type HoloNET does not know, is now reported as an error. Before, it could be treated as the result of a zome call.
 - Faster: each reply is decoded once, and lists of records no longer raise and catch an exception inside. Log text is only built when that log level is on.
 - Changed: `SignalDataAsString`, `Record.BytesString` and the raw data text properties are made the first time they are read, instead of for every message.
+- Removed: `HoloNETDNA.Kitsune2Config`, `QUICConfig`, `KeystoreConfig`, `WASMConfig` and `CacheConfig`, and their classes. Nothing ever read them, so setting them had no effect. Files that still contain them load as before.
 
 ## v4.6.6 - 2026-12-14 (HyperNET: tested end to end)
 

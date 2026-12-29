@@ -47,6 +47,11 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
                 Assert.True(HoloNETDNAManager.SaveDNA());
                 Assert.Equal("saved-app", HoloNETDNAManager.LoadDNA().InstalledAppId);
 
+                // A file saved before the settings without an effect were removed still loads.
+                string older = Path.Combine(dir, "older.json");
+                File.WriteAllText(older, "{\"InstalledAppId\":\"older-app\",\"KeystoreConfig\":{\"Type\":1},\"Kitsune2Config\":{\"BootstrapUrl\":\"x\"},\"QUICConfig\":{\"Enabled\":true},\"WASMConfig\":{},\"CacheConfig\":null}");
+                Assert.Equal("older-app", HoloNETDNAManager.LoadDNA(older).InstalledAppId);
+
                 Assert.Null(HoloNETDNAManager.LoadDNA(Path.Combine(dir, "missing.json")));
                 File.WriteAllText(Path.Combine(dir, "bad.json"), "{ not json");
                 Assert.Null(HoloNETDNAManager.LoadDNA(Path.Combine(dir, "missing.json")));

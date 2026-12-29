@@ -131,9 +131,7 @@ Three realistic options, roughly in order of CI-friendliness:
 
 Whichever method is used, two binaries are actually required at runtime:
 - `holochain` (the conductor itself)
-- `lair-keystore` (the keystore process `holochain` shells out to / connects to —
-  see `KeystoreConfig.cs` in this repo for the `LairServerInProc`/`LairServer` modes
-  HoloNET's config models already (not yet wired to a real conductor launch)).
+- `lair-keystore` (the keystore process `holochain` shells out to / connects to).
 
 ## 2. Minimal test hApp / DNA
 
