@@ -144,6 +144,47 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
         }
 
         [Fact]
+        public async Task RecordsInsideAReturnedPage_AreDecodedAndMapped()
+        {
+            var (fake, app) = await Ready();
+            using (fake)
+            {
+                fake.Respond = (t, v) => FakeConductor.Ok("zome_called", MessagePackSerializer.Serialize(new Dictionary<string, object>
+                {
+                    ["records"] = new object[] { Record(EntryFields(), 3), Record(EntryFields(), 4) },
+                    ["next"] = new Dictionary<string, object> { ["timestamp"] = 1792029232652253L, ["link"] = Action(6) }
+                }));
+                var r = await app.CallZomeFunctionAsync("oasis", "fn", new { limit = 2 });
+                Assert.False(r.IsError, r.Message);
+
+                var page = Assert.IsType<Dictionary<object, object>>(r.ZomeReturnValue);
+                var records = app.DecodeRecords(page["records"], typeof(TestEntry));
+                Assert.Equal(2, records.Count);
+                Assert.All(records, record =>
+                {
+                    Assert.Equal("Ada", ((TestEntry)record.EntryDataObject).Name);
+                    Assert.Equal(1792029232652253L, record.Timestamp);
+                    Assert.NotEmpty(record.Bytes);
+                });
+                Assert.Equal(app.ConvertHoloHashToString(Action(3)), records[0].ActionHash);
+                Assert.Equal(app.ConvertHoloHashToString(Action(4)), records[1].ActionHash);
+                Assert.Equal(Action(6), ((Dictionary<object, object>)page["next"])["link"]);
+                await app.DisconnectAsync();
+            }
+        }
+
+        [Fact]
+        public void DecodeRecords_TakesNothingOrAnEmptyList_AndRefusesAnythingElse()
+        {
+            var app = new HoloNETClientAppAgent("app", null, new HoloNETDNA());
+            Assert.Empty(app.DecodeRecords(null));
+            Assert.Empty(app.DecodeRecords(new object[0]));
+            Assert.Throws<ArgumentException>(() => app.DecodeRecords("records"));
+            Assert.Throws<ArgumentException>(() => app.DecodeRecords(new object[] { 1 }));
+            Assert.Throws<ArgumentException>(() => app.DecodeRecords(new object[] { new Dictionary<object, object> { ["name"] = "Ada" } }));
+        }
+
+        [Fact]
         public async Task ActionHash_IsReturnedAsHash()
         {
             var r = await Call(Action());

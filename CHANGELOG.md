@@ -12,6 +12,7 @@
 - Fixed: a cached zome result is only returned for the same id, zome, function and arguments, and errors are not cached.
 - Changed: `HoloNETDNA.LogToFile` is now false by default. Writing every line to one locked file slowed busy apps; set it to true to get the log file.
 - Fixed: decoding a returned entry took time and memory that grew with the square of its size.
+- New: `DecodeRecords` decodes records that a zome function returns inside its own type, such as a page of records with a cursor.
 - New: when an established connection drops, HoloNET connects again (and signs in again) up to `WebSocket.Config.ReconnectionAttempts` times (5), waiting `ReconnectionIntervalSeconds` (5) before each try. These settings had no effect before. `IsReconnecting` (also on `IHoloNETClientBase`) shows when it is happening, `Disconnect` stops it, and 0 attempts turns it off. Calls that were waiting when the connection dropped still end with an error.
 - Fixed: a sign-in token that Holochain refuses is always reported as an error. Before, a refusal that took longer than 25 ms was reported as connected.
 - The Holochain conductor is started directly with an argument list on every system, not through a command shell.
