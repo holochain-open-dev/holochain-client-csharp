@@ -53,5 +53,25 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Interfaces
         /// HoloNET to set the default RequestTimeoutS used for zome calls / websocket requests.
         /// </summary>
         NetworkConfig NetworkConfig { get; set; }
+
+        /// <summary>Has no effect: HoloNET never read it.</summary>
+        [Obsolete("Has no effect: HoloNET never read it.")]
+        Kitsune2Config Kitsune2Config { get; set; }
+
+        /// <summary>Has no effect: HoloNET never read it.</summary>
+        [Obsolete("Has no effect: HoloNET never read it.")]
+        QUICConfig QUICConfig { get; set; }
+
+        /// <summary>Has no effect: HoloNET never read it.</summary>
+        [Obsolete("Has no effect: HoloNET never read it.")]
+        KeystoreConfig KeystoreConfig { get; set; }
+
+        /// <summary>Has no effect: HoloNET never read it.</summary>
+        [Obsolete("Has no effect: HoloNET never read it.")]
+        WASMConfig WASMConfig { get; set; }
+
+        /// <summary>Has no effect: HoloNET never read it.</summary>
+        [Obsolete("Has no effect: HoloNET never read it.")]
+        CacheConfig CacheConfig { get; set; }
     }
 }

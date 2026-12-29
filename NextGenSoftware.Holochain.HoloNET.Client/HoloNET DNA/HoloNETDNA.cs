@@ -1,5 +1,6 @@
 
 using System;
+using Newtonsoft.Json;
 using NextGenSoftware.Holochain.HoloNET.Client.Interfaces;
 using NextGenSoftware.Logging;
 
@@ -262,6 +263,31 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         /// See: https://github.com/holochain/holochain/blob/holochain-0.7.0/crates/holochain_conductor_api/src/config/conductor.rs
         /// </summary>
         public NetworkConfig NetworkConfig { get; set; } = new NetworkConfig();
+
+        /// <summary>Has no effect: HoloNET never read it. It is not written to the DNA file.</summary>
+        [Obsolete("Has no effect: HoloNET never read it.")]
+        [JsonIgnore]
+        public Kitsune2Config Kitsune2Config { get; set; } = new Kitsune2Config();
+
+        /// <summary>Has no effect: HoloNET never read it. It is not written to the DNA file.</summary>
+        [Obsolete("Has no effect: HoloNET never read it.")]
+        [JsonIgnore]
+        public QUICConfig QUICConfig { get; set; } = new QUICConfig();
+
+        /// <summary>Has no effect: HoloNET never read it. It is not written to the DNA file.</summary>
+        [Obsolete("Has no effect: HoloNET never read it.")]
+        [JsonIgnore]
+        public KeystoreConfig KeystoreConfig { get; set; } = new KeystoreConfig();
+
+        /// <summary>Has no effect: HoloNET never read it. It is not written to the DNA file.</summary>
+        [Obsolete("Has no effect: HoloNET never read it.")]
+        [JsonIgnore]
+        public WASMConfig WASMConfig { get; set; } = new WASMConfig();
+
+        /// <summary>Has no effect: HoloNET never read it. It is not written to the DNA file.</summary>
+        [Obsolete("Has no effect: HoloNET never read it.")]
+        [JsonIgnore]
+        public CacheConfig CacheConfig { get; set; } = new CacheConfig();
 
         //TODO: Possibly add these as defaults (used for the Connect methods).
         //retrieveAgentPubKeyAndDnaHashMode

@@ -1,7 +1,18 @@
 # Changelog
 
-## Unreleased
+## v4.6.7 - 2026-12-29 (Holochain 0.7.3, safer start and install, faster replies)
 
+HoloNET supports Holochain 0.7.3, 0.7.1 and 0.7.0. The Embedded packages bundle 0.7.1 and 0.7.0, as before. For 0.7.3, set `HolochainConductorVersion = "0.7.3"` and HoloNET downloads it, or run your own conductor. Going back from 0.7.3 to an earlier Holochain with the same conductor data has not been tested, so keep a copy of that data before you move up. HyperNET is tested on 0.7.1 and 0.7.0, not yet on 0.7.3.
+
+### Upgrading from 4.6.6
+
+- **Update every HoloNET package to 4.6.7 together.** The NextGenSoftware libraries move to 2.0.6.
+- **Existing code still compiles and runs.** Nothing public was removed. Settings that never did anything are marked obsolete.
+- **Three defaults changed:** the one-call install keeps an app that is already installed, `LogToFile` is off, and a request with no answer ends with an error after 60 seconds (15 minutes for an install).
+
+### Client
+
+- **New: Holochain 0.7.3.** Its downloads are checked against known SHA-256 hashes, and the live tests run on it.
 - **Changed default:** the one-call install methods now keep an app that is already installed (and its agent). Pass `uninstallhAppIfAlreadyInstalled: true` to get the old reinstall behaviour.
 - Fixed: disconnecting a client that shares an already running conductor no longer stops it.
 - Fixed: a second connect call, or a failed one, no longer leaves the client stuck as "already connecting".
@@ -19,7 +30,15 @@
 - Fixed: a conductor reply that is empty, or of a type HoloNET does not know, is now reported as an error. Before, it could be treated as the result of a zome call.
 - Faster: each reply is decoded once, and lists of records no longer raise and catch an exception inside. Log text is only built when that log level is on.
 - Changed: `SignalDataAsString`, `Record.BytesString` and the raw data text properties are made the first time they are read, instead of for every message.
-- Removed: `HoloNETDNA.Kitsune2Config`, `QUICConfig`, `KeystoreConfig`, `WASMConfig` and `CacheConfig`, and their classes. Nothing ever read them, so setting them had no effect. Files that still contain them load as before.
+- Obsolete: `HoloNETDNA.Kitsune2Config`, `QUICConfig`, `KeystoreConfig`, `WASMConfig` and `CacheConfig`. Nothing ever read them, so setting them has no effect. Code that uses them still compiles, files that contain them still load, and they are no longer written to the HoloNETDNA file.
+
+### ORM
+
+- Fixed: saving with your own params object no longer throws when HoloNET adds the audit fields.
+- Fixed: lists, removals and deletes follow an entry that has been updated more than once in generated hApps.
+- Fixed: the blocking calls no longer deadlock an app with a user interface.
+- Fixed: a change to a field, including clearing it, is noticed and saved.
+- New: entries and collections can be disposed. Closing one releases the client it shares, and leaves it running for the others.
 
 ## v4.6.6 - 2026-12-14 (HyperNET: tested end to end)
 

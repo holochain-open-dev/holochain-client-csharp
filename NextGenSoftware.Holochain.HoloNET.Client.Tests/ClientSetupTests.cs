@@ -50,7 +50,18 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
                 // A file saved before the settings without an effect were removed still loads.
                 string older = Path.Combine(dir, "older.json");
                 File.WriteAllText(older, "{\"InstalledAppId\":\"older-app\",\"KeystoreConfig\":{\"Type\":1},\"Kitsune2Config\":{\"BootstrapUrl\":\"x\"},\"QUICConfig\":{\"Enabled\":true},\"WASMConfig\":{},\"CacheConfig\":null}");
-                Assert.Equal("older-app", HoloNETDNAManager.LoadDNA(older).InstalledAppId);
+                var olderDna = HoloNETDNAManager.LoadDNA(older);
+                Assert.Equal("older-app", olderDna.InstalledAppId);
+
+                // Those settings are still there for existing code, but are not read from or written to the file.
+#pragma warning disable CS0618
+                Assert.NotNull(olderDna.CacheConfig);
+                Assert.Equal(KeystoreConfigType.LairServerInProc, olderDna.KeystoreConfig.Type);
+#pragma warning restore CS0618
+                Assert.True(HoloNETDNAManager.SaveDNA(older, olderDna));
+                string saved = File.ReadAllText(older);
+                foreach (string setting in new[] { "Kitsune2Config", "QUICConfig", "KeystoreConfig", "WASMConfig", "CacheConfig" })
+                    Assert.DoesNotContain(setting, saved);
 
                 Assert.Null(HoloNETDNAManager.LoadDNA(Path.Combine(dir, "missing.json")));
                 File.WriteAllText(Path.Combine(dir, "bad.json"), "{ not json");

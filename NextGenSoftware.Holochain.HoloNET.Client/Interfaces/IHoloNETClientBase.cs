@@ -12,7 +12,9 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Interfaces
         bool IsConnecting { get; set; }
         bool IsDisconnecting { get; set; }
         bool IsHoloNETDNALoaded { get; }
-        bool IsReconnecting { get; }
+
+        /// <summary>True while a dropped connection is being made again. A class of your own that implements this interface says false unless it implements this.</summary>
+        bool IsReconnecting => false;
         ILogger Logger { get; set; }
         WebSocketState State { get; }
         WebSocket.WebSocket WebSocket { get; set; }

@@ -178,7 +178,7 @@ This will help massively turbo charge the holochain ecosystem by opening it up t
 
 **We are a BIG fan of Holochain and are very passionate about it and see a BIG future for it! We feel this is the gateway to taking Holochain mainstream! ;-)**
 
-**Holochain Compatibility:** HoloNET 4.2+ works with **Holochain 0.7.0 and 0.7.1** (both are tested end to end, against real conductors and the real [OASIS hApp](https://github.com/NextGenSoftwareUK/OASIS-Holochain-hApp), on every release). The wire protocol (zome call signing, admin/app interface messages, capability grants, app authentication tokens) is verified against the Holochain Rust source for both tags. See [CHANGELOG.md](CHANGELOG.md) for what changed, and [INTEGRATION_TESTING.md](INTEGRATION_TESTING.md) for how the live tests run.
+**Holochain Compatibility:** HoloNET 4.6.7 works with **Holochain 0.7.3, 0.7.1 and 0.7.0** (all three are tested end to end, against real conductors and the real [OASIS hApp](https://github.com/NextGenSoftwareUK/OASIS-Holochain-hApp)). The Embedded packages bundle 0.7.1 and 0.7.0. For 0.7.3, set `HolochainConductorVersion = "0.7.3"` and HoloNET downloads it, or run your own conductor. Going back from 0.7.3 to an earlier Holochain with the same conductor data has not been tested, so keep a copy of that data before you move up. The wire protocol (zome call signing, admin/app interface messages, capability grants, app authentication tokens) is verified against the Holochain Rust source for 0.7.0 and 0.7.1, and by the live tests on 0.7.3. See [CHANGELOG.md](CHANGELOG.md) for what changed, and [INTEGRATION_TESTING.md](INTEGRATION_TESTING.md) for how the live tests run.
 
 ### Packages
 
