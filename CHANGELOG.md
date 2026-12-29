@@ -9,6 +9,7 @@ HoloNET supports Holochain 0.7.3, 0.7.1 and 0.7.0. The Embedded packages bundle 
 - **Update every HoloNET package to 4.6.7 together.** The NextGenSoftware libraries move to 2.0.6.
 - **Existing code still compiles and runs.** Nothing public was removed. Settings that never did anything are marked obsolete.
 - **Three defaults changed:** the one-call install keeps an app that is already installed, `LogToFile` is off, and a request with no answer ends with an error after 60 seconds (15 minutes for an install).
+- **Rebuild your app to get the new install default.** An app compiled against 4.6.6 or earlier keeps the old one, which removes and reinstalls the hApp.
 
 ### Client
 
@@ -37,6 +38,7 @@ HoloNET supports Holochain 0.7.3, 0.7.1 and 0.7.0. The Embedded packages bundle 
 - Fixed: saving with your own params object no longer throws when HoloNET adds the audit fields.
 - Fixed: lists, removals and deletes follow an entry that has been updated more than once in generated hApps.
 - Fixed: the blocking calls no longer deadlock an app with a user interface.
+- Changed: the blocking calls throw the original exception, not an `AggregateException` around it.
 - Fixed: a change to a field, including clearing it, is noticed and saved.
 - New: entries and collections can be disposed. Closing one releases the client it shares, and leaves it running for the others.
 
