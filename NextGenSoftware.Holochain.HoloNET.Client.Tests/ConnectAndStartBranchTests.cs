@@ -121,7 +121,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
             catch (InvalidOperationException) { return false; } // "No process is associated with this object": Start was never called.
         }
 
-        /// <summary>A "holochain" that can't create a config: the error is reported and nothing is launched (no stray PowerShell).</summary>
+        /// <summary>A "holochain" that can't create a config: the error is reported and nothing is launched (no stray process).</summary>
         [Fact]
         public async Task ConfigCreationFails_NothingIsLaunched()
         {
@@ -146,10 +146,10 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
                 await admin.StartHolochainConductorAsync();
                 Assert.False(started);
                 Assert.Contains(errors, e => e.Contains("Created config at") || e.Contains("no conductor config"));
-                // This client's own conductor process (the PowerShell host on Windows) was never started. Counting every
-                // PowerShell on the machine failed whenever another test started one at the same time.
+                // This client's own conductor process (the conductor process) was never started. Counting every
+                // process on the machine failed whenever another test started one at the same time.
                 var process = (Process)typeof(HoloNETClientBase).GetField("_conductorProcess", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(admin);
-                Assert.True(process == null || !HasStarted(process), "a PowerShell host was started without a config");
+                Assert.True(process == null || !HasStarted(process), "a process was started without a config");
             }
             finally { try { Directory.Delete(dir, true); } catch { } }
         }

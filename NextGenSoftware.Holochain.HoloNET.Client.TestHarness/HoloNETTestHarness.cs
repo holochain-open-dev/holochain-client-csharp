@@ -181,7 +181,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.TestHarness
                 {
                     if (!isAdmin)
                     {
-                        InstallEnableSignAttachAndConnectToHappEventArgs installResult = await _holoNETClientAdmin.InstallEnableSignAttachAndConnectToHappAsync(_oasisHappId, _oasisHappPath, _oasisRoleName);
+                        InstallEnableSignAttachAndConnectToHappEventArgs installResult = await _holoNETClientAdmin.InstallEnableSignAttachAndConnectToHappAsync(_oasisHappId, _oasisHappPath, _oasisRoleName, uninstallhAppIfAlreadyInstalled: true);
 
                         if (installResult != null && !installResult.IsError && installResult.IsAppConnected)
                         {

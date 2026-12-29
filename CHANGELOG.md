@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+- **Changed default:** the one-call install methods now keep an app that is already installed (and its agent). Pass `uninstallhAppIfAlreadyInstalled: true` to get the old reinstall behaviour.
+- Fixed: disconnecting a client that shares an already running conductor no longer stops it.
+- Fixed: a second connect call, or a failed one, no longer leaves the client stuck as "already connecting".
+- Fixed: admin calls, app calls and the wait for zome calls now end with an error after `NetworkConfig.RequestTimeoutS` (60 seconds by default; 15 times that for installs) instead of waiting for ever.
+- Fixed: records kept for each request are removed once it is answered, times out or the connection closes.
+- Changed: logs record the size of messages, signals and returned entries, not their contents.
+- Fixed: a HoloNETDNA file that cannot be read is reported in a warning (and `HoloNETDNAManager.LoadError`) instead of being ignored silently.
+- Fixed: a cached zome result is only returned for the same id, zome, function and arguments, and errors are not cached.
+- Changed: `HoloNETDNA.LogToFile` is now false by default. Writing every line to one locked file slowed busy apps; set it to true to get the log file.
+- Fixed: decoding a returned entry took time and memory that grew with the square of its size.
+- New: when an established connection drops, HoloNET connects again (and signs in again) up to `WebSocket.Config.ReconnectionAttempts` times (5), waiting `ReconnectionIntervalSeconds` (5) before each try. These settings had no effect before. `IsReconnecting` (also on `IHoloNETClientBase`) shows when it is happening, `Disconnect` stops it, and 0 attempts turns it off. Calls that were waiting when the connection dropped still end with an error.
+- Fixed: a sign-in token that Holochain refuses is always reported as an error. Before, a refusal that took longer than 25 ms was reported as connected.
+- The Holochain conductor is started directly with an argument list on every system, not through a command shell.
+- Fixed: a conductor reply that is empty, or of a type HoloNET does not know, is now reported as an error. Before, it could be treated as the result of a zome call.
+- Faster: each reply is decoded once, and lists of records no longer raise and catch an exception inside. Log text is only built when that log level is on.
+- Changed: `SignalDataAsString`, `Record.BytesString` and the raw data text properties are made the first time they are read, instead of for every message.
+- Removed: `HoloNETDNA.Kitsune2Config`, `QUICConfig`, `KeystoreConfig`, `WASMConfig` and `CacheConfig`, and their classes. Nothing ever read them, so setting them had no effect. Files that still contain them load as before.
+
 ## v4.6.6 - 2026-12-14 (HyperNET: tested end to end)
 
 Improvements to HyperNET. Nothing else in HoloNET changed. HoloNET supports Holochain 0.7.1 and 0.7.0, as before.

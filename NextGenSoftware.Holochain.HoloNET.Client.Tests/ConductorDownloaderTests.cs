@@ -8,6 +8,7 @@ using Xunit;
 
 namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
 {
+    [Collection(ProcessEnvironment.Collection)]
     public class ConductorDownloaderTests
     {
         [Fact]

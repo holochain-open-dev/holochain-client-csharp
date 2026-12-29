@@ -33,6 +33,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
         {
             var fake = new FakeConductor();
             var admin = new HoloNETClientAdmin(Dna(fake.Uri));
+            admin.WebSocket.Config.ReconnectionAttempts = 0; // FakeConductorReconnectTests covers reconnecting.
             var connected = await admin.ConnectAsync(fake.Uri);
             Assert.True(connected.IsConnected, connected.Message);
             return (fake, admin);

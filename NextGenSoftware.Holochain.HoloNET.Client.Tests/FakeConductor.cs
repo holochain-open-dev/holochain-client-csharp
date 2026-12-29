@@ -40,8 +40,13 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
         /// <summary>Close the connection when a client sends "authenticate" (how Holochain rejects a bad app token).</summary>
         public bool RejectAuthentication { get; set; }
 
+        /// <summary>How long a refusal takes to reach the client (a busy conductor or a slow network).</summary>
+        public TimeSpan RejectAuthenticationAfter { get; set; }
+
         /// <summary>Cut the connection instead of answering when a client closes it (a conductor that is being stopped does this).</summary>
         public bool CutConnectionOnClose { get; set; }
+
+        private readonly ConcurrentDictionary<System.Net.WebSockets.WebSocket, bool> _refused = new ConcurrentDictionary<System.Net.WebSockets.WebSocket, bool>();
 
         public FakeConductor()
         {
@@ -144,10 +149,15 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
                 OtherMessages.Enqueue(frame); // e.g. app "authenticate"
                 if (RejectAuthentication)
                 {
+                    await Task.Delay(RejectAuthenticationAfter);
                     try { await ws.CloseOutputAsync(WebSocketCloseStatus.PolicyViolation, "bad token", CancellationToken.None); } catch { }
+                    _refused.TryAdd(ws, true);
                 }
                 return;
             }
+
+            if (_refused.ContainsKey(ws))
+                return; // a conductor answers nothing on a connection it refused
 
             byte[] inner = (byte[])outer["data"];
             string requestType = HoloNETClientBase.ReadResponseType(inner);

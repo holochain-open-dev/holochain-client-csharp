@@ -14,6 +14,15 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 {
     public abstract partial class HoloNETClientAppBase : HoloNETClientBase, IHoloNETClientAppBase
     {
+        /// <summary>The request sent after the token to learn whether Holochain accepted it.</summary>
+        private sealed class AuthenticationProbe
+        {
+            public AuthenticationProbe(ulong id) => Id = id;
+            public ulong Id { get; }
+            public TaskCompletionSource<bool> Accepted { get; } = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+
+        private volatile AuthenticationProbe _authenticationProbe;
         private bool _isAppInterfaceAuthenticated;
         protected override bool DeferConnectedNotification =>
             HoloNETDNA.AppAuthenticationToken?.Length > 0 && !_isAppInterfaceAuthenticated;
@@ -24,14 +33,37 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             if (token == null || token.Length == 0)
                 return;
 
-            await WebSocket.SendRawDataAsync(CreateAuthenticationEnvelope(token));
+            // Holochain has no positive answer to the token: it closes the socket when it refuses it. Waiting a fixed 25 ms for
+            // that close reported a slower refusal as connected. Holochain answers requests only once the token is accepted, so
+            // ask for the app info straight after the token: any answer means accepted, a closed socket means refused.
+            string probeId = GetRequestId();
+            var probe = new AuthenticationProbe(Convert.ToUInt64(probeId));
+            _authenticationProbe = probe;
 
-            // Holochain's app-interface protocol has no positive authentication response. It
-            // rejects an invalid token by closing the socket immediately, matching the official
-            // JavaScript client's exchange contract.
-            await Task.Delay(25).ConfigureAwait(false);
-            if (WebSocket.State != System.Net.WebSockets.WebSocketState.Open)
-                throw new HoloNETException("Holochain rejected the app-interface authentication token.");
+            try
+            {
+                await WebSocket.SendRawDataAsync(CreateAuthenticationEnvelope(token));
+
+                bool sent = await WebSocket.TrySendRawDataAsync(MessagePackSerializer.Serialize(new HoloNETRequest
+                {
+                    id = probe.Id,
+                    type = "request",
+                    data = MessagePackSerializer.Serialize(new HoloNETData { type = "app_info", data = null })
+                })).ConfigureAwait(false);
+
+                if (sent && !await CompletesWithinAsync(probe.Accepted.Task, ReplyTimeLimit()).ConfigureAwait(false))
+                    throw new HoloNETException("Holochain did not answer after the app-interface authentication token was sent.");
+
+                if (!sent || !await probe.Accepted.Task.ConfigureAwait(false))
+                {
+                    _authenticationRefused = true;
+                    throw new HoloNETException("Holochain rejected the app-interface authentication token.");
+                }
+            }
+            finally
+            {
+                System.Threading.Interlocked.CompareExchange(ref _authenticationProbe, null, probe);
+            }
 
             _isAppInterfaceAuthenticated = true;
             NotifyConnected(EndPoint);
@@ -59,11 +91,11 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         private RequestLookup<dynamic> _entryDataObjectLookup = new RequestLookup<dynamic>();
         private RequestLookup<ZomeFunctionCallBack> _callbackLookup = new RequestLookup<ZomeFunctionCallBack>();
         private RequestLookup<ZomeFunctionCallBackEventArgs> _zomeReturnDataLookup = new RequestLookup<ZomeFunctionCallBackEventArgs>();
-        private RequestLookup<bool> _cacheZomeReturnDataLookup = new RequestLookup<bool>();
+        private RequestLookup<string> _cacheZomeReturnDataLookup = new RequestLookup<string>(); // call id to the cache key its result is stored under
         private RequestLookup<TaskCompletionSource<AgentPubKeyDnaHash>> _taskCompletionAgentPubKeyAndDnaHashRetrieved = new RequestLookup<TaskCompletionSource<AgentPubKeyDnaHash>>();
         private RequestLookup<TaskCompletionSource<AppInfoCallBackEventArgs>> _taskCompletionAppInfoRetrieved = new RequestLookup<TaskCompletionSource<AppInfoCallBackEventArgs>>();
         private RequestLookup<TaskCompletionSource<ZomeFunctionCallBackEventArgs>> _taskCompletionZomeCallBack = new RequestLookup<TaskCompletionSource<ZomeFunctionCallBackEventArgs>>();
-        private RequestLookup<PropertyInfo[]> _dictPropertyInfos = new RequestLookup<PropertyInfo[]>();
+        private RequestLookup<(PropertyInfo Property, string Field)[]> _dictPropertyInfos = new RequestLookup<(PropertyInfo Property, string Field)[]>();
         private TaskCompletionSource<ReadyForZomeCallsEventArgs> _taskCompletionReadyForZomeCalls = new TaskCompletionSource<ReadyForZomeCallsEventArgs>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         // New in Holochain 0.7.0 - App API.
@@ -403,7 +435,13 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         /// <returns></returns>
         public async Task<ReadyForZomeCallsEventArgs> WaitTillReadyForZomeCallsAsync()
         {
-            return await _taskCompletionReadyForZomeCalls.Task;
+            Task<ReadyForZomeCallsEventArgs> ready = _taskCompletionReadyForZomeCalls.Task;
+            TimeSpan limit = ReplyTimeLimit();
+
+            if (!await CompletesWithinAsync(ready, limit))
+                return new ReadyForZomeCallsEventArgs(EndPoint, HoloNETDNA.DnaHash, HoloNETDNA.AgentPubKey) { IsError = true, Message = $"HoloNET was not ready for zome calls within {limit.TotalSeconds} seconds." };
+
+            return await ready;
         }
 
         /// <summary>
@@ -493,8 +531,39 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             }
         }
 
+        protected override void WebSocket_OnDataReceived(object sender, NextGenSoftware.WebSocket.DataReceivedEventArgs e)
+        {
+            // The answer to the authentication probe belongs to the connection, not to a call the app made, so it raises no events.
+            AuthenticationProbe probe = _authenticationProbe;
+            if (probe != null && IsReplyTo(probe.Id, e.RawBinaryData))
+            {
+                probe.Accepted.TrySetResult(true);
+                return;
+            }
+
+            base.WebSocket_OnDataReceived(sender, e);
+        }
+
+        private bool IsReplyTo(ulong requestId, byte[] message)
+        {
+            if (message == null || message.Length == 0)
+                return false;
+
+            try
+            {
+                HoloNETResponse response = MessagePackSerializer.Deserialize<HoloNETResponse>(message, messagePackSerializerOptions);
+                return response != null && response.id == requestId && !string.Equals(response.type, "signal", StringComparison.OrdinalIgnoreCase);
+            }
+            catch (MessagePackSerializationException)
+            {
+                return false; // the normal handling reports a message that cannot be read
+            }
+        }
+
         protected override void WebSocket_OnDisconnected(object sender, DisconnectedEventArgs e)
         {
+            _authenticationProbe?.Accepted.TrySetResult(false);
+
             try
             {
                 _isAppInterfaceAuthenticated = false;

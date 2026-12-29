@@ -25,6 +25,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                     throw new ArgumentNullException("holoNETDNAPath", "holoNETDNAPath cannot be null.");
 
                 HoloNETDNAPath = holoNETDNAPath;
+                LoadError = null;
 
                 using (StreamReader r = new StreamReader(holoNETDNAPath))
                 {
@@ -40,11 +41,18 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             }
             catch (Exception ex) 
             {
+                // A missing file just means the defaults; a file that cannot be read is reported by the next client created.
+                if (!(ex is FileNotFoundException || ex is DirectoryNotFoundException))
+                    LoadError = $"HoloNETDNA could not be read from {holoNETDNAPath}, so the default settings are used. {ex.Message}";
+
                 return null; 
             }
         }
 
         public static bool IsLoaded { get; private set; }
+
+        /// <summary>Why the last <see cref="LoadDNA(string)"/> could not read an existing settings file, or null.</summary>
+        public static string LoadError { get; private set; }
 
         public static bool SaveDNA()
         {

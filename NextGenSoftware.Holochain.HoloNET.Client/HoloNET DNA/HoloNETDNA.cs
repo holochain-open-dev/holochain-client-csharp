@@ -211,9 +211,9 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         public ConsoleColor ErrorColour { get; set; } = ConsoleColor.Red;
 
         /// <summary>
-        /// Set this to true (default) if you wish HoloNET to log a log file. NOTE: This is only relevant if the built-in DefaultLogger is used.
+        /// Set this to true (default false) if you wish HoloNET to log to a log file. NOTE: This is only relevant if the built-in DefaultLogger is used.
         /// </summary>
-        public bool LogToFile { get; set; } = true;
+        public bool LogToFile { get; set; } = false;
 
         /// <summary>
         /// This is the max file size the log file can be (in bytes) before it creates a new file. The default is 1000000 bytes (1 MB).
@@ -262,47 +262,6 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         /// See: https://github.com/holochain/holochain/blob/holochain-0.7.0/crates/holochain_conductor_api/src/config/conductor.rs
         /// </summary>
         public NetworkConfig NetworkConfig { get; set; } = new NetworkConfig();
-
-        /// <summary>
-        /// Kitsune2 networking sub-fields of ConductorConfig.network not already covered by
-        /// NetworkConfig above (bootstrap/relay URLs, target_arc_factor, advanced kitsune2 JSON;
-        /// signal_url and webrtc_config removed in Holochain 0.7.0). See Kitsune2Config.cs. Not yet wired
-        /// through to any websocket/conductor call - present in the object graph only.
-        /// </summary>
-        public Kitsune2Config Kitsune2Config { get; set; } = new Kitsune2Config();
-
-        /// <summary>
-        /// QUIC transport configuration. NOT VERIFIED - no client-facing QUIC tuning surface was
-        /// found in holochain_conductor_api as of 0.7.0; see QUICConfig.cs for details. Kept as a
-        /// placeholder only; has no effect on conductor behaviour.
-        /// </summary>
-        public QUICConfig QUICConfig { get; set; } = new QUICConfig();
-
-        /// <summary>
-        /// Keystore connection configuration, mirroring holochain_conductor_api's KeystoreConfig
-        /// (DangerTestKeystore / LairServer / LairServerInProc). See KeystoreConfig.cs. Not yet
-        /// wired through to the actual conductor config file/admin API generation - present in the
-        /// object graph only; wiring it would require generating/writing the conductor's YAML
-        /// config or a future admin API call, which is out of scope here.
-        /// </summary>
-        public KeystoreConfig KeystoreConfig { get; set; } = new KeystoreConfig();
-
-        /// <summary>
-        /// WASM-related configuration. NOT VERIFIED - no client-facing wasm compilation/runtime
-        /// tuning surface was found in holochain_conductor_api as of 0.7.0; see WASMConfig.cs for
-        /// details. Kept as a placeholder only; has no effect on conductor behaviour.
-        /// </summary>
-        public WASMConfig WASMConfig { get; set; } = new WASMConfig();
-
-        /// <summary>
-        /// HoloNET client-side cache configuration. This is a HoloNET-specific concept, not a
-        /// mirror of any Holochain Rust struct - see CacheConfig.cs. Not yet consumed by any
-        /// caching implementation in HoloNET; present in the object graph only, ready for a future
-        /// client-side cache layer to read from.
-        /// </summary>
-        public CacheConfig CacheConfig { get; set; } = new CacheConfig();
-
-        //34 settings :)
 
         //TODO: Possibly add these as defaults (used for the Connect methods).
         //retrieveAgentPubKeyAndDnaHashMode
