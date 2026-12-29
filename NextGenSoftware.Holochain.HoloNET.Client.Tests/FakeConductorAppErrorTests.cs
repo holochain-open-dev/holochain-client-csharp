@@ -21,6 +21,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
             var app = new HoloNETClientAppAgent(appId, null, dna);
             app.HoloNETDNA.AgentPubKey = app.ConvertHoloHashToString(Agent());
             app.HoloNETDNA.DnaHash = app.ConvertHoloHashToString(Dna());
+            app.WebSocket.Config.ReconnectionAttempts = 0; // FakeConductorReconnectTests covers reconnecting.
             var connected = await app.ConnectAsync(fake.Uri);
             Assert.True(connected.IsConnected, connected.Message);
             return app;

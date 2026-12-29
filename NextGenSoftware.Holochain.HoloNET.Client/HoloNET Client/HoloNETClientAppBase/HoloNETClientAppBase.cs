@@ -31,7 +31,10 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             // JavaScript client's exchange contract.
             await Task.Delay(25).ConfigureAwait(false);
             if (WebSocket.State != System.Net.WebSockets.WebSocketState.Open)
+            {
+                _authenticationRefused = true;
                 throw new HoloNETException("Holochain rejected the app-interface authentication token.");
+            }
 
             _isAppInterfaceAuthenticated = true;
             NotifyConnected(EndPoint);

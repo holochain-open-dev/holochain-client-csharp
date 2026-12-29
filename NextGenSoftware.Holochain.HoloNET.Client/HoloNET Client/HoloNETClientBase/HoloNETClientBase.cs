@@ -589,6 +589,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                 }
 
                 IsConnecting = true;
+                _authenticationRefused = false;
 
                 //if ((string.IsNullOrEmpty(holochainConductorURI) && EndPoint == null) || (EndPoint != null && !EndPoint.IsUnc))
                 if (string.IsNullOrEmpty(holochainConductorURI) && EndPoint == null)
@@ -643,8 +644,8 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             {
                 result.IsError = true;
                 result.Message = $"Error occurred in HoloNETClient.Connect method connecting to {WebSocket.EndPoint}. Reason: {e.Message}";
+                IsConnecting = false; // Before HandleError, which can throw.
                 HandleError(string.Concat("Error occurred in HoloNETClient.Connect method connecting to ", WebSocket.EndPoint), e);
-                IsConnecting = false;
             }
 
             // With call back events the OnConnected, OnError or OnDisconnected handler clears the flag instead.
@@ -1019,6 +1020,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 
             try
             {
+                bool wasReconnecting = CancelReconnecting();
                 IsConnecting = false;
 
                 if (IsDisconnecting)
@@ -1048,6 +1050,19 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 
                     if (WebSocket.State == WebSocketState.Closed)
                         disconnectedEventArgs.IsDisconnected = true;
+                }
+                else if (wasReconnecting)
+                {
+                    // The connection had already dropped: stop connecting again and do what was left until the outcome was known.
+                    _shutdownHolochainConductorsMode = shutdownHolochainConductorsMode;
+                    _conductorShutdownTask = ShutDownHolochainConductorsAsync(shutdownHolochainConductorsMode);
+
+                    if (disconnectedCallBackMode == DisconnectedCallBackMode.WaitForHolochainConductorToDisconnect)
+                        disconnectedEventArgs.HolochainConductorsShutdownResult = await _conductorShutdownTask;
+                    else
+                        FireAndForget(_conductorShutdownTask, "ShutDownHolochainConductorsAsync");
+
+                    disconnectedEventArgs.IsDisconnected = true;
                 }
                 else
                 {
@@ -1207,6 +1222,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                 await DisconnectAsync(disconnectedCallBackMode, shutdownHolochainConductorsMode);
             else
             {
+                CancelReconnecting();
                 _shutdownHolochainConductorsMode = shutdownHolochainConductorsMode;
                 await ShutDownHolochainConductorsAsync(shutdownHolochainConductorsMode);
             }
@@ -1230,6 +1246,16 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             //if (WebSocket.State != WebSocketState.Closed || WebSocket.State != WebSocketState.CloseReceived || WebSocket.State != WebSocketState.CloseSent)
             if (WebSocket.State == WebSocketState.Open)
                 Disconnect(shutdownHolochainConductorsMode);
+            else
+            {
+                if (CancelReconnecting())
+                {
+                    _shutdownHolochainConductorsMode = shutdownHolochainConductorsMode;
+                    ShutDownHolochainConductors(shutdownHolochainConductorsMode);
+                }
+
+                _shuttingDownHoloNET = false;
+            }
 
             return new HoloNETShutdownEventArgs(EndPoint, HoloNETDNA.DnaHash, HoloNETDNA.AgentPubKey, null);
         }
@@ -1362,6 +1388,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                     HoloNETShutdownEventArgs holoNETShutdownEventArgs = new HoloNETShutdownEventArgs(this.EndPoint, HoloNETDNA.DnaHash, HoloNETDNA.AgentPubKey, holochainConductorsShutdownEventArgs);
                     OnHoloNETShutdownComplete?.Invoke(this, holoNETShutdownEventArgs);
                     _taskCompletionHoloNETShutdown.TrySetResult(holoNETShutdownEventArgs);
+                    _shuttingDownHoloNET = false; // The client can be connected again.
                 }
             }
             catch (Exception ex)
@@ -1393,6 +1420,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         protected virtual void Dispose(bool disposing)
         {
             if (_disposed) return;
+            CancelReconnecting();
             // Every client subscribes to AppDomain.UnhandledException in Init; without this a disposed client stayed referenced
             // for the life of the process and kept reacting to every unhandled exception in the app.
             AppDomain.CurrentDomain.UnhandledException -= CurrentDomain_UnhandledException;
@@ -1500,6 +1528,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         protected void NotifyConnected(Uri endPoint)
         {
             IsConnecting = false;
+            MarkConnectionEstablished();
             OnConnected?.Invoke(this, new ConnectedEventArgs { EndPoint = endPoint });
         }
 
@@ -1546,12 +1575,23 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                 //    WebSocket.ClientWebSocket = null;
                 //}
 
+                bool closedOnPurpose = IsDisconnecting || _shuttingDownHoloNET || _disposed;
                 IsDisconnecting = false;
+
+                if (closedOnPurpose)
+                    MarkConnectionClosed();
+
+                // Started before OnDisconnected is raised, so a handler can read IsReconnecting and call Disconnect to stop it.
+                bool reconnecting = !closedOnPurpose && TryStartReconnecting();
                 OnDisconnected?.Invoke(this, e);
                 //FireAndForget(ShutDownHolochainConductorsAsync(_shutdownHolochainConductorsMode), "ShutDownHolochainConductorsAsync");
                 // Started before completing _taskCompletionDisconnected so DisconnectAsync can await it.
-                _conductorShutdownTask = ShutDownHolochainConductorsAsync(_shutdownHolochainConductorsMode);
-                FireAndForget(_conductorShutdownTask, "ShutDownHolochainConductorsAsync");
+                // While reconnecting the conductor is left running; it is stopped if every attempt fails.
+                if (!reconnecting)
+                {
+                    _conductorShutdownTask = ShutDownHolochainConductorsAsync(_shutdownHolochainConductorsMode);
+                    FireAndForget(_conductorShutdownTask, "ShutDownHolochainConductorsAsync");
+                }
 
                 if (!_taskCompletionDisconnected.Task.IsCompleted)
                     _taskCompletionDisconnected.TrySetResult(e);
