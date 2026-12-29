@@ -74,6 +74,13 @@ ZomeFunctionCallBackEventArgs r = await client.CallZomeFunctionAsync("zome", "fu
 
 - **What you pass.** `paramsObject` can be an anonymous object, a dictionary, a class or a primitive. It's serialised to MessagePack using its field names.
 - **What comes back.** The decoded return value is in `ZomeReturnValue` and `ZomeReturnData`, and the record hash in `ZomeReturnHash`. `Records` holds decoded Holochain records. Pass `entryDataObjectTypeReturnedFromZome` to have entries mapped onto your type.
+- **Records inside your own type.** If your zome returns a struct that holds records, such as a page with a cursor, take the list from `ZomeReturnValue` and pass it to `DecodeRecords`:
+
+  ```csharp
+  var page = (Dictionary<object, object>)result.ZomeReturnValue;
+  List<Record> records = client.DecodeRecords(page["records"], typeof(MyEntry));
+  ```
+
 - **Errors.** `IsError` and `Message` tell you if the conductor or your zome returned an error. Calls never throw for zome errors.
 - **Callbacks and ids.** Overloads take a callback and/or a request `id` so you can match responses yourself. `ConductorResponseCallBackMode.UseCallBackEvents` fires `OnZomeFunctionCallBack` instead of waiting.
 
