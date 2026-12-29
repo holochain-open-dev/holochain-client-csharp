@@ -909,6 +909,34 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             RaiseAppPeerMetaInfoReturnedEvent(args);
         }
 
+        /// <summary>
+        /// Decodes records held inside a zome function's own return type, for example the list in a page of records.
+        /// Pass the list itself, taken from <see cref="ZomeFunctionCallBackEventArgs.ZomeReturnValue"/>.
+        /// </summary>
+        /// <param name="records">The decoded list of Holochain records. Null gives an empty list.</param>
+        /// <param name="entryDataObjectType">The type each entry is mapped onto, if any.</param>
+        /// <exception cref="ArgumentException">The value is not a list of records.</exception>
+        public List<Record> DecodeRecords(object records, Type entryDataObjectType = null)
+        {
+            var decoded = new List<Record>();
+            if (records == null) return decoded;
+            if (!(records is IList<object> items))
+                throw new ArgumentException("A list of Holochain records is needed.", nameof(records));
+
+            foreach (object item in items)
+            {
+                if (!(item is Dictionary<object, object> map) || !map.ContainsKey("signed_action"))
+                    throw new ArgumentException("The list holds a value that is not a Holochain record.", nameof(records));
+
+                var keyValuePairs = new Dictionary<string, string>();
+                Record record = DecodeRawZomeData(map, new Dictionary<string, object>(), keyValuePairs, new StringBuilder());
+                if (entryDataObjectType != null)
+                    record.EntryDataObject = MapEntryDataObject(entryDataObjectType, keyValuePairs);
+                decoded.Add(record);
+            }
+            return decoded;
+        }
+
         /// <summary>Decodes one record into <paramref name="appResponseData"/>, <paramref name="keyValuePair"/> and <paramref name="keyValuePairAsString"/>, which are added to, and returns it.</summary>
         private Record DecodeRawZomeData(Dictionary<object, object> rawAppResponseData, Dictionary<string, object> appResponseData, Dictionary<string, string> keyValuePair, StringBuilder keyValuePairAsString, Record record = null)
         {
