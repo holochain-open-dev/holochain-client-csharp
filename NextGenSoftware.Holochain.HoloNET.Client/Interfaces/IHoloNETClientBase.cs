@@ -12,6 +12,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Interfaces
         bool IsConnecting { get; set; }
         bool IsDisconnecting { get; set; }
         bool IsHoloNETDNALoaded { get; }
+        bool IsReconnecting { get; }
         ILogger Logger { get; set; }
         WebSocketState State { get; }
         WebSocket.WebSocket WebSocket { get; set; }

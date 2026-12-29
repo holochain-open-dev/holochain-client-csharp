@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using MessagePack;
 using Xunit;
+using Xunit.Abstractions;
 using static NextGenSoftware.Holochain.HoloNET.Client.Tests.FakeConductorAdminTests;
 
 namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
@@ -21,6 +22,10 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
     [Collection(DecodeCostCollection.Name)]
     public class FakeConductorDecodeTests
     {
+        private readonly ITestOutputHelper _output;
+
+        public FakeConductorDecodeTests(ITestOutputHelper output) => _output = output;
+
         private static object[] Records(int count) =>
             Enumerable.Range(0, count).Select(i => (object)FakeConductorZomeCallTests.Record(FakeConductorZomeCallTests.EntryFields(), (byte)i)).ToArray();
 
@@ -125,6 +130,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
                 await Measure(100); // warm up
                 long hundred = await Measure(100);
                 long fourHundred = await Measure(400);
+                _output.WriteLine($"Memory per record: {hundred / 100:N0} bytes in a list of 100, {fourHundred / 400:N0} in a list of 400.");
                 Assert.True(fourHundred < hundred * 6, $"100 records took {hundred:N0} bytes and 400 took {fourHundred:N0}.");
                 await app.DisconnectAsync();
             }
@@ -158,6 +164,44 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
             await Task.WhenAny(all.Task, Task.Delay(60000));
             Assert.Equal(signals, received);
             Assert.Equal(0, wrong);
+            await app.DisconnectAsync();
+        }
+
+        [Fact]
+        public async Task ReceivingSignals_TakesMemoryInLineWithTheirNumber()
+        {
+            using var fake = new FakeConductor();
+            var app = await FakeConductorAppErrorTests.ConnectApp(fake);
+            int left = 0;
+            TaskCompletionSource<bool> all = null;
+            app.OnSignalCallBack += (s, e) =>
+            {
+                if (Interlocked.Decrement(ref left) == 0)
+                    all.TrySetResult(true);
+            };
+            var signal = FakeConductor.Ok("app", new Dictionary<string, object>
+            {
+                ["cell_id"] = new object[] { Dna(), Agent() },
+                ["zome_name"] = "oasis",
+                ["signal"] = MessagePackSerializer.Serialize(new Dictionary<string, object> { ["n"] = 1 })
+            });
+
+            async Task<long> Measure(int signals)
+            {
+                all = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                Volatile.Write(ref left, signals);
+                long before = GC.GetTotalAllocatedBytes(true);
+                for (int i = 0; i < signals; i++)
+                    await fake.SendSignalAsync(signal);
+                Assert.True(await Task.WhenAny(all.Task, Task.Delay(60000)) == all.Task, $"{Volatile.Read(ref left)} of {signals} signals did not arrive.");
+                return GC.GetTotalAllocatedBytes(true) - before;
+            }
+
+            await Measure(1000); // warm up
+            long oneThousand = await Measure(1000);
+            long tenThousand = await Measure(10000);
+            _output.WriteLine($"Memory per signal: {oneThousand / 1000:N0} bytes over 1,000 signals, {tenThousand / 10000:N0} over 10,000.");
+            Assert.True(tenThousand < oneThousand * 15, $"1,000 signals took {oneThousand:N0} bytes and 10,000 took {tenThousand:N0}.");
             await app.DisconnectAsync();
         }
 
