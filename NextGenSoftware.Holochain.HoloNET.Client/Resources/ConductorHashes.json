@@ -118,5 +118,17 @@
   "holochain-x86_64-apple-darwin": "9fcbcb770ef7d60bd6c6a8ca94a4a715ffd24d8b4daf43fb1b76a162b0493a40",
   "holochain-x86_64-pc-windows-msvc.exe": "59261119a3ad3e51cd33d996be3110d39a5c4d1cc7c34c173a28efec137bb5b1",
   "holochain-x86_64-unknown-linux-gnu": "0c14700874349c8417c4bfebfe845e7ab036757442e4388e50dd622bb3c89974"
+ },
+ "0.7.3": {
+  "hc-aarch64-apple-darwin": "e90ecbf7226ab0666e659d4e98335b5c8b4aaf9c6a2288aeb8c1c7fe8e7c6729",
+  "hc-aarch64-unknown-linux-gnu": "63183c95f57af07f6f0a7b583c9c946fe32b9adc16a9c39af2cfb7585296bd7a",
+  "hc-x86_64-apple-darwin": "f17fdc894fdc624c4d2a33179314dd06e1707843a8b4dfa6b7d663380d5bd7e0",
+  "hc-x86_64-pc-windows-msvc.exe": "f414078055cef24df1ce2648a9d9af14dfaf0be33a7265cf6dbbf249fc9bf2c6",
+  "hc-x86_64-unknown-linux-gnu": "cc093421f8f24046ed12a0181d739adb95fa62d4d9d674a9cb567561683b57b6",
+  "holochain-aarch64-apple-darwin": "504348513c51dd2dfff0aaee16195ba68495215bd1ee795fd18f14a746b26158",
+  "holochain-aarch64-unknown-linux-gnu": "d299981fa009cc1c972544a95d707c9ebcb20dc36acb3382883e8fea8a2f949f",
+  "holochain-x86_64-apple-darwin": "9873668f5f505bae62270396eea7de9815be97806a2566f4d06a37a0fdaa2a4e",
+  "holochain-x86_64-pc-windows-msvc.exe": "b47cb75c92a51e0d0187e5ce69991a60451ab7937ceaa78df27f28d8466a2f0f",
+  "holochain-x86_64-unknown-linux-gnu": "1221b0c240ae305f64fa34cc75abbbeb07d2a91e54b031ceb29ec0c3ee63f30a"
  }
 }
