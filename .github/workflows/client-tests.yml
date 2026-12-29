@@ -94,5 +94,5 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        holochain: ["0.7.1", "0.7.0"]     # both are bundled in the Embedded packages
+        holochain: ["0.7.3", "0.7.1", "0.7.0"]     # 0.7.3 runs the hosted conductor with hApps built for 0.7.1; the other two are in the Embedded packages
     steps: *setup
