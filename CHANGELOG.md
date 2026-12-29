@@ -38,7 +38,7 @@ HoloNET supports Holochain 0.7.3, 0.7.1 and 0.7.0. The Embedded packages bundle 
 - Fixed: saving with your own params object no longer throws when HoloNET adds the audit fields.
 - Fixed: lists, removals and deletes follow an entry that has been updated more than once in generated hApps.
 - Fixed: the blocking calls no longer deadlock an app with a user interface.
-- Fixed: the `build.sh` of a generated hApp works with Rust 1.96 and later. To fix a hApp you generated earlier, add `-C link-arg=--allow-undefined` to `RUSTFLAGS` in its `build.sh`.
+- Fixed: the `build.sh` of a generated hApp works with Rust 1.96 and later. To fix a hApp you generated earlier, add `-C link-arg=--allow-undefined` to `RUSTFLAGS` in its `build.sh`. Rebuilding can change the hApp's DNA hash. A changed hash is a separate network, without the existing data.
 - Changed: the blocking calls throw the original exception, not an `AggregateException` around it.
 - Fixed: a change to a field, including clearing it, is noticed and saved.
 - New: entries and collections can be disposed. Closing one releases the client it shares, and leaves it running for the others.
