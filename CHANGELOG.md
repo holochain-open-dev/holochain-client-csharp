@@ -39,6 +39,7 @@ HoloNET supports Holochain 0.7.3, 0.7.1 and 0.7.0. The Embedded packages bundle 
 - Fixed: lists, removals and deletes follow an entry that has been updated more than once in generated hApps.
 - Fixed: the blocking calls no longer deadlock an app with a user interface.
 - Fixed: the `build.sh` of a generated hApp works with Rust 1.96 and later. To fix a hApp you generated earlier, add `-C link-arg=--allow-undefined` to `RUSTFLAGS` in its `build.sh`. Rebuilding can change the hApp's DNA hash. A changed hash is a separate network, without the existing data.
+- Fixed: a newly generated hApp builds again. Its `Cargo.toml` files now keep Holochain's own crates on the same version as `hdk`. After Holochain 0.7.3 came out, Cargo chose newer ones that do not build with it. A hApp you generated earlier is not affected while it keeps its `Cargo.lock` from before then.
 - Changed: the blocking calls throw the original exception, not an `AggregateException` around it.
 - Fixed: a change to a field, including clearing it, is noticed and saved.
 - New: entries and collections can be disposed. Closing one releases the client it shares, and leaves it running for the others.

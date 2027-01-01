@@ -115,6 +115,7 @@ def check(partial=False):
     for dup in {i for i in ids if ids.count(i) > 1}:
         errors.append(f'package id listed twice: {dup}')
 
+    notes = changelog_notes(m['version']).strip()
     listed_projects = {os.path.normpath(lib['project']) for lib in m['libraries']}
     for lib in m['libraries']:
         path = os.path.join(REPO, lib['project'])
@@ -139,6 +140,8 @@ def check(partial=False):
         csproj_version = re.search(r'<Version>([^<]+)</Version>', text)
         if not csproj_version or csproj_version.group(1) != m['version']:
             errors.append(f'{lib["project"]}: <Version> is {csproj_version.group(1) if csproj_version else "missing"}, but the family version is {m["version"]} (run set-version)')
+        if project_release_notes(text) != notes:
+            errors.append(f'{lib["project"]}: its release notes are not the CHANGELOG.md section for v{m["version"]} (run: python scripts/holonet_packages.py release-notes)')
         # Variants are build properties on one project, never copies.
         if text.count('<PackageId') > (5 if lib.get('platforms') else 4):
             errors.append(f'{lib["project"]}: too many PackageId lines (variants must be build properties, not copies)')
@@ -520,6 +523,12 @@ def changelog_notes(version):
         return release_notes.package_notes(release_notes.read('CHANGELOG.md'), 'v' + version)
     except ValueError as e:
         sys.exit(f"{e} Every package's release notes are that section.")
+
+
+def project_release_notes(text):
+    """The release notes written in a project file, as plain text."""
+    found = re.search(r'<PackageReleaseNotes>(.*?)</PackageReleaseNotes>', text, flags=re.S)
+    return found.group(1).replace('\r\n', '\n').replace('&lt;', '<').replace('&gt;', '>').replace('&amp;', '&').strip() if found else ''
 
 
 def write_release_notes(version=None):
