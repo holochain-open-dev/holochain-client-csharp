@@ -17,7 +17,8 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
             try
             {
                 var provider = new DefaultLogProvider(false, true, dir, "Test.log", maxLogFileSize: 2000) { MaxLogFiles = 5 };
-                Parallel.For(0, 400, i => provider.Log($"line {i:D4} " + new string((char)120, 40), LogType.Info, true, false, false));
+                Parallel.For(0, 400, i => provider.Log($"line {i:D4} " + new string((char)120, 40), LogType.Error, true, false, false)); // errors are written whatever FileLoggingMode is
+                provider.Shutdown(); // lines are written in the background; this waits until they are all in the file
 
                 var files = Directory.GetFiles(dir, "Test*.log");
                 Assert.InRange(files.Length, 2, 5);                         // rotated, and capped at MaxLogFiles

@@ -20,3 +20,6 @@
 .main { margin-left: 0; min-width: 0; }
 @media (max-width: 900px) { .layout, .layout-no-rail { display: block; } .main { padding: 0 16px 60px; } }
 .track-card .card-time { margin-top: 10px; color: var(--accent); font-size: 12px; }
+/* Phones: long names and links wrap, also inside tables, so the page never scrolls sideways. Code blocks scroll on their own. */
+.callout-body { min-width: 0; }
+@media (max-width: 900px) { .content { overflow-wrap: anywhere; } .content pre { overflow-wrap: normal; } .content th, .content td:nth-child(2):not(:last-child) { overflow-wrap: normal; } }

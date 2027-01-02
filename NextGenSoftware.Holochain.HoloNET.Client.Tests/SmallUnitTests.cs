@@ -218,6 +218,45 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
         }
 
         [Fact]
+        public async Task RejectedAppToken_IsReported_WhenTheRefusalArrivesLate()
+        {
+            using var fake = new FakeConductor { RejectAuthentication = true, RejectAuthenticationAfter = TimeSpan.FromMilliseconds(400) };
+            var dna = Dna(fake.Uri);
+            dna.HolochainConductorAppAgentURI = fake.Uri;
+            dna.AppAuthenticationToken = new byte[] { 1 };
+            var app = new HoloNETClientAppAgent("app", null, dna);
+            app.OnError += (s, e) => { };
+            var r = await app.ConnectAsync(fake.Uri);
+            Assert.True(r.IsError);
+            Assert.False(r.IsConnected);
+        }
+
+        [Fact]
+        public async Task AcceptedAppToken_ConnectsWithoutRaisingEventsForTheCheck()
+        {
+            using var fake = new FakeConductor();
+            var dna = Dna(fake.Uri);
+            dna.HolochainConductorAppAgentURI = fake.Uri;
+            dna.AppAuthenticationToken = new byte[] { 1 };
+            var app = new HoloNETClientAppAgent("app", null, dna);
+            app.HoloNETDNA.AgentPubKey = app.ConvertHoloHashToString(Agent()); // set, so HoloNET has nothing to ask for itself
+            app.HoloNETDNA.DnaHash = app.ConvertHoloHashToString(FakeConductorAdminTests.Dna());
+            var errors = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            int received = 0;
+            app.OnError += (s, e) => errors.Enqueue(e.Reason);
+            app.OnDataReceived += (s, e) => System.Threading.Interlocked.Increment(ref received);
+
+            var r = await app.ConnectAsync(fake.Uri);
+
+            Assert.False(r.IsError, r.Message);
+            Assert.True(r.IsConnected);
+            Assert.Single(fake.Requests, q => q.Type == "app_info");
+            Assert.Empty(errors);
+            Assert.Equal(0, received);
+            await app.DisconnectAsync();
+        }
+
+        [Fact]
         public async Task InstallFlow_AppConnectFails_IsReported()
         {
             var (fake, admin) = await ConnectAdmin();
@@ -231,6 +270,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
                     "install_app" => FakeConductor.Ok("app_installed", FakeConductorFlowTests.AppInfo("x", "provisioned", "disabled")),
                     "enable_app" => FakeConductor.Ok("app_enabled", FakeConductorFlowTests.AppInfo("x")),
                     "grant_zome_call_capability" => FakeConductor.Ok("zome_call_capability_granted", null),
+                    "list_app_interfaces" => FakeConductor.Ok("app_interfaces_listed", new object[0]),
                     "attach_app_interface" => FakeConductor.Ok("app_interface_attached", new Dictionary<string, object> { ["port"] = 1 }), // nothing listens on 1
                     "issue_app_authentication_token" => FakeConductor.Ok("app_authentication_token_issued", new Dictionary<string, object> { ["token"] = new[] { 1 }, ["expires_at"] = null }),
                     _ => FakeConductor.Error()

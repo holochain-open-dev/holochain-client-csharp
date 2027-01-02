@@ -1,7 +1,9 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Reflection;
+using System.Text;
 using MessagePack;
 using NextGenSoftware.Logging;
 using NextGenSoftware.Holochain.HoloNET.Client.Interfaces;
@@ -69,6 +71,15 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             return Convert.ChangeType(value, target, System.Globalization.CultureInfo.InvariantCulture);
         }
 
+        /// <summary>The properties marked with [HolochainRustFieldName] and the field each one holds.</summary>
+        private static (PropertyInfo Property, string Field)[] EntryFieldMap(Type type) =>
+            type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                .Select(property => (Property: property, Field: property.CustomAttributes
+                    .FirstOrDefault(a => a.AttributeType == typeof(HolochainRustFieldName) && a.ConstructorArguments.Count > 0 && a.ConstructorArguments[0].Value != null)
+                    ?.ConstructorArguments[0].Value.ToString()))
+                .Where(entry => entry.Field != null)
+                .ToArray();
+
         /// <summary>
         /// This method maps the data returned from the Conductor zome call onto a dynamic data object passed into the CallZomeFunction method. Alternatively the type of the data object can be passed in, for which an instance of it will be created. Either way the now mapped and populated data object is then returned in the `ZomeFunctionCallBackEventArgs.EntryData.EntryDataObject` property during the OnZomeFunctionCallBack event. Please see OnZomeFunctionCallBack for more info. This method is called internally but can also be called manually and is used by the HoloNETEntryBaseClass and HoloNETAuditEntryBaseClass.
         /// </summary>
@@ -80,96 +91,33 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         {
             try
             {
-                PropertyInfo[] props = null;
-
                 if (keyValuePairs != null && entryDataObject != null)
                 {
                     Type type = entryDataObject.GetType();
                     string typeKey = $"{type.AssemblyQualifiedName}.{type.FullName}";
+                    (PropertyInfo Property, string Field)[] fields;
 
                     if (cacheEntryDataObjectPropertyInfos && _dictPropertyInfos.ContainsKey(typeKey))
-                        props = _dictPropertyInfos[typeKey];
+                        fields = _dictPropertyInfos[typeKey];
                     else
                     {
-                        //Cache the props to reduce overhead of reflection.
-                        props = type.GetProperties(BindingFlags.Public | BindingFlags.Instance);
+                        // Read the attributes once per type, not once per record.
+                        fields = EntryFieldMap(type);
 
                         if (cacheEntryDataObjectPropertyInfos)
-                            _dictPropertyInfos[typeKey] = props;
+                            _dictPropertyInfos[typeKey] = fields;
                     }
 
-                    foreach (PropertyInfo propInfo in props)
+                    foreach ((PropertyInfo propInfo, string field) in fields)
                     {
-                        foreach (CustomAttributeData data in propInfo.CustomAttributes)
+                        try
                         {
-                            if (data.AttributeType == (typeof(HolochainRustFieldName)))
-                            {
-                                try
-                                {
-                                    if (data.ConstructorArguments.Count > 0 && data.ConstructorArguments[0] != null && data.ConstructorArguments[0].Value != null)
-                                    {
-                                        string key = data.ConstructorArguments[0].Value.ToString();
-
-                                        // The chain above set float properties from a double (rejected by reflection), and failed for nullable
-                                        // and enum properties and with non-English number formats; every failure was silently skipped.
-//                                        if (propInfo.PropertyType == typeof(Guid))
-//                                            propInfo.SetValue(entryDataObject, new Guid(keyValuePairs[key]));
-
-//                                        else if (propInfo.PropertyType == typeof(bool))
-//                                            propInfo.SetValue(entryDataObject, Convert.ToBoolean(keyValuePairs[key]));
-
-//                                        else if (propInfo.PropertyType == typeof(DateTime))
-//                                            propInfo.SetValue(entryDataObject, Convert.ToDateTime(keyValuePairs[key]));
-
-//                                        else if (propInfo.PropertyType == typeof(int))
-//                                            propInfo.SetValue(entryDataObject, Convert.ToInt32(keyValuePairs[key]));
-
-//                                        else if (propInfo.PropertyType == typeof(long))
-//                                            propInfo.SetValue(entryDataObject, Convert.ToInt64(keyValuePairs[key]));
-
-//                                        else if (propInfo.PropertyType == typeof(float))
-//                                            propInfo.SetValue(entryDataObject, Convert.ToDouble(keyValuePairs[key])); //TODO: Check if this is right?! :)
-
-//                                        else if (propInfo.PropertyType == typeof(double))
-//                                            propInfo.SetValue(entryDataObject, Convert.ToDouble(keyValuePairs[key]));
-
-//                                        else if (propInfo.PropertyType == typeof(decimal))
-//                                            propInfo.SetValue(entryDataObject, Convert.ToDecimal(keyValuePairs[key]));
-
-//                                        else if (propInfo.PropertyType == typeof(UInt16))
-//                                            propInfo.SetValue(entryDataObject, Convert.ToUInt16(keyValuePairs[key]));
-
-//                                        else if (propInfo.PropertyType == typeof(UInt32))
-//                                            propInfo.SetValue(entryDataObject, Convert.ToUInt32(keyValuePairs[key]));
-
-//                                        else if (propInfo.PropertyType == typeof(UInt64))
-//                                            propInfo.SetValue(entryDataObject, Convert.ToUInt64(keyValuePairs[key]));
-
-//                                        else if (propInfo.PropertyType == typeof(Single))
-//                                            propInfo.SetValue(entryDataObject, Convert.ToSingle(keyValuePairs[key]));
-
-//                                        else if (propInfo.PropertyType == typeof(char))
-//                                            propInfo.SetValue(entryDataObject, Convert.ToChar(keyValuePairs[key]));
-
-//                                        else if (propInfo.PropertyType == typeof(byte))
-//                                            propInfo.SetValue(entryDataObject, Convert.ToByte(keyValuePairs[key]));
-
-//                                        else if (propInfo.PropertyType == typeof(sbyte))
-//                                            propInfo.SetValue(entryDataObject, Convert.ToSByte(keyValuePairs[key]));
-
-//                                        else
-//                                            propInfo.SetValue(entryDataObject, keyValuePairs[key]);
-                                        if (keyValuePairs.TryGetValue(key, out string rawValue))
-                                            propInfo.SetValue(entryDataObject, ConvertEntryValue(rawValue, propInfo.PropertyType));
-
-                                        break;
-                                    }
-                                }
-                                catch (Exception ex)
-                                {
-
-                                }
-                            }
+                            if (keyValuePairs.TryGetValue(field, out string rawValue))
+                                propInfo.SetValue(entryDataObject, ConvertEntryValue(rawValue, propInfo.PropertyType));
+                        }
+                        catch (Exception ex)
+                        {
+                            Logger.Log($"Skipped property {propInfo.Name} when mapping an entry: {ex.GetType().Name}", LogType.Warning);
                         }
                     }
                 }
@@ -195,7 +143,8 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             //return Task.Run(() => MapEntryDataObjectAsync(entryDataObject, keyValuePairs, cacheEntryDataObjectPropertyInfos)).GetAwaiter().GetResult();
             // With a dynamic argument the lambda returned the Task itself, so the "mapped object" was a Task<object>.
             object entry = entryDataObject;
-            return Task.Run(() => (Task<dynamic>)MapEntryDataObjectAsync(entry, keyValuePairs, cacheEntryDataObjectPropertyInfos)).GetAwaiter().GetResult();
+            // Mapping awaits nothing, so it runs here rather than on another thread this one then waits for.
+            return ((Task<dynamic>)MapEntryDataObjectAsync(entry, keyValuePairs, cacheEntryDataObjectPropertyInfos)).GetAwaiter().GetResult();
         }
 
         protected override IHoloNETResponse ProcessDataReceived(WebSocket.DataReceivedEventArgs dataReceivedEventArgs)
@@ -271,7 +220,11 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                         case HoloNETResponseType.AppNetworkStatsDumped:
                             {
                                 var args = DecodeUnit<NetworkStatsDumpedCallBackEventArgs>(response, dataReceivedEventArgs, HoloNETResponseType.AppNetworkStatsDumped, "APP: NETWORK STATS DUMPED");
-                                try { args.NetworkStatsDumpJSON = DeserializeResponseValueAsJson(response.data); }
+                                try
+                                {
+                                    args.NetworkStatsDumpJSON = DeserializeResponseValueAsJson(response.data);
+                                    args.NetworkStats = DumpNetworkStatsResponse.Parse(args.NetworkStatsDumpJSON);
+                                }
                                 catch (Exception ex) { HandleError(args, $"An unknown error occurred decoding app network stats. Reason: {ex}"); }
                                 RaiseAppEvent(args, OnNetworkStatsDumpedCallBack, _taskCompletionNetworkStatsDumpedCallBack, "AppNetworkStatsDumped");
                             }
@@ -320,15 +273,19 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             if (response != null && response.type != null && response.type.ToUpper() == "SIGNAL")
                 RaiseSignalReceivedEvent(ProcessResponeError<SignalCallBackEventArgs>(response, dataReceivedEventArgs, "Signal", msg));
 
-            if (response != null && response.id > 0 && _requestTypeLookup != null && _requestTypeLookup.ContainsKey(response.id.ToString()))
+            if (response != null && response.id > 0 && TakeRequestType(response.id.ToString(), out HoloNETRequestType requestType))
             {
-                switch (_requestTypeLookup[response.id.ToString()])
+                switch (requestType)
                 {
                     case HoloNETRequestType.ZomeCall:
                         {
                             ZomeFunctionCallBackEventArgs args = ProcessResponeError<ZomeFunctionCallBackEventArgs>(response, dataReceivedEventArgs, "ZomeCall", msg);
-                            args.Zome = GetItemFromCache(response != null ? response.id.ToString() : "", _zomeLookup);
-                            args.ZomeFunction = GetItemFromCache(response != null ? response.id.ToString() : "", _funcLookup);
+                            lock (_requestsLock)
+                            {
+                                args.Zome = GetItemFromCache(response.id.ToString(), _zomeLookup);
+                                args.ZomeFunction = GetItemFromCache(response.id.ToString(), _funcLookup);
+                            }
+
                             RaiseZomeDataReceivedEvent(args);
                         }
                         break;
@@ -513,7 +470,6 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                 {
                     SignalValue value = DeserializeResponseValue<SignalValue>(response.data);
                     Dictionary<string, object> signalDataDecoded = new Dictionary<string, object>();
-                    string signalDataAsString = "";
 
                     if (value?.signal != null && value.signal.Length > 0)
                     {
@@ -530,13 +486,10 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                             }
                             else
                                 signalDataDecoded["value"] = payload;
-
-                            signalDataAsString = MessagePackSerializer.ConvertToJson(value.signal);
                         }
                         catch (MessagePackSerializationException) when (variant == "app_direct")
                         {
                             signalDataDecoded["value"] = value.signal;
-                            signalDataAsString = Convert.ToBase64String(value.signal);
                         }
                     }
 
@@ -544,7 +497,6 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                     signalCallBackEventArgs.AgentPubKey = value?.cell_id != null ? ConvertHoloHashToString(value.cell_id[1]) : "";
                     signalCallBackEventArgs.RawSignalData = new SignalData { CellData = value?.cell_id, Data = value?.signal };
                     signalCallBackEventArgs.SignalData = signalDataDecoded;
-                    signalCallBackEventArgs.SignalDataAsString = signalDataAsString;
                     signalCallBackEventArgs.SignalType = SignalType.App;
                     signalCallBackEventArgs.IsDirectSignal = variant == "app_direct";
                     signalCallBackEventArgs.FromAgentPubKey = value?.from_agent != null ? ConvertHoloHashToString(value.from_agent) : null;
@@ -582,8 +534,12 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             ZomeFunctionCallBackEventArgs zomeFunctionCallBackArgs = new ZomeFunctionCallBackEventArgs();
 
             zomeFunctionCallBackArgs = CreateHoloNETArgs<ZomeFunctionCallBackEventArgs>(response, dataReceivedEventArgs);
-            zomeFunctionCallBackArgs.Zome = GetItemFromCache(id, _zomeLookup);
-            zomeFunctionCallBackArgs.ZomeFunction = GetItemFromCache(id, _funcLookup);
+
+            lock (_requestsLock)
+            {
+                zomeFunctionCallBackArgs.Zome = GetItemFromCache(id, _zomeLookup);
+                zomeFunctionCallBackArgs.ZomeFunction = GetItemFromCache(id, _funcLookup);
+            }
 
             try
             {
@@ -621,25 +577,15 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                     return;
                 }
 
-                // Try single-record (dictionary) response first
-                Dictionary<object, object> rawAppResponseData = null;
-                List<object> rawAppResponseList = null;
-
-                try
-                {
-                    rawAppResponseData = MessagePackSerializer.Deserialize<Dictionary<object, object>>(appResponse.data, messagePackSerializerOptions);
-                }
-                catch
-                {
-                    // Not a map — try list (zome functions returning Vec<Record> or similar)
-                    rawAppResponseList = MessagePackSerializer.Deserialize<List<object>>(appResponse.data, messagePackSerializerOptions);
-                }
+                // A map is one record, an array is a list of them (Vec<Record>, get_links and so on).
+                Dictionary<object, object> rawAppResponseData = scalarResponse as Dictionary<object, object>;
+                IList<object> rawAppResponseList = scalarResponse as IList<object>;
 
                 if (rawAppResponseList != null)
                 {
                     // Multi-entry response (e.g. get_links, get_all_entries)
                     Dictionary<string, string> allKeyValuePairs = new Dictionary<string, string>();
-                    string allKeyValuePairsAsString = "";
+                    var allKeyValuePairsAsString = new StringBuilder();
 
                     foreach (object item in rawAppResponseList)
                     {
@@ -648,10 +594,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 
                         Dictionary<string, object> itemAppData = new Dictionary<string, object>();
                         Dictionary<string, string> itemKeyValuePairs = new Dictionary<string, string>();
-                        string itemKeyValuePairsAsString = "";
-                        Record itemRecord = null;
-
-                        (itemAppData, itemKeyValuePairs, itemKeyValuePairsAsString, itemRecord) = DecodeRawZomeData(itemDict, itemAppData, itemKeyValuePairs, itemKeyValuePairsAsString);
+                        Record itemRecord = DecodeRawZomeData(itemDict, itemAppData, itemKeyValuePairs, allKeyValuePairsAsString);
 
                         if (_entryDataObjectTypeLookup.ContainsKey(id) && _entryDataObjectTypeLookup[id] != null)
                             itemRecord.EntryDataObject = MapEntryDataObject(_entryDataObjectTypeLookup[id], itemKeyValuePairs);
@@ -662,72 +605,50 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 
                         foreach (var kv in itemKeyValuePairs)
                             allKeyValuePairs[kv.Key] = kv.Value;
-                        allKeyValuePairsAsString += itemKeyValuePairsAsString;
                     }
 
-                    Logger.Log($"Decoded Data ({zomeFunctionCallBackArgs.Records.Count} records):\n{allKeyValuePairsAsString}", LogType.Info);
+                    if (Logger.IsEnabled(LogType.Info))
+                        Logger.Log($"Decoded {zomeFunctionCallBackArgs.Records.Count} records.", LogType.Info);
                     zomeFunctionCallBackArgs.KeyValuePair = allKeyValuePairs;
-                    zomeFunctionCallBackArgs.KeyValuePairAsString = allKeyValuePairsAsString;
+                    zomeFunctionCallBackArgs.KeyValuePairAsString = allKeyValuePairsAsString.ToString();
                 }
                 else if (rawAppResponseData != null)
                 {
                     Dictionary<string, object> appResponseData = new Dictionary<string, object>();
                     Dictionary<string, string> keyValuePairs = new Dictionary<string, string>();
-                    string keyValuePairsAsString = "";
-                    Record record = null;
-
-                    (appResponseData, keyValuePairs, keyValuePairsAsString, record) = DecodeRawZomeData(rawAppResponseData, appResponseData, keyValuePairs, keyValuePairsAsString);
+                    var keyValuePairsAsString = new StringBuilder();
+                    Record record = DecodeRawZomeData(rawAppResponseData, appResponseData, keyValuePairs, keyValuePairsAsString);
 
                     if (_entryDataObjectTypeLookup.ContainsKey(id) && _entryDataObjectTypeLookup[id] != null)
                         record.EntryDataObject = MapEntryDataObject(_entryDataObjectTypeLookup[id], keyValuePairs);
                     else if (_entryDataObjectLookup.ContainsKey(id) && _entryDataObjectLookup[id] != null)
                         record.EntryDataObject = MapEntryDataObject(_entryDataObjectLookup[id], keyValuePairs);
 
-                    Logger.Log($"Decoded Data:\n{keyValuePairsAsString}", LogType.Info);
+                    if (Logger.IsEnabled(LogType.Info))
+                        Logger.Log($"Decoded {keyValuePairs.Count} fields.", LogType.Info);
 
                     zomeFunctionCallBackArgs.RawZomeReturnData = rawAppResponseData;
                     zomeFunctionCallBackArgs.KeyValuePair = keyValuePairs;
-                    zomeFunctionCallBackArgs.KeyValuePairAsString = keyValuePairsAsString;
+                    zomeFunctionCallBackArgs.KeyValuePairAsString = keyValuePairsAsString.ToString();
                     zomeFunctionCallBackArgs.Records.Add(record);
                 }
                 else
-                {
-                    zomeFunctionCallBackArgs.Message = "Bad/Null Data Returned From The Holochain Conductor.";
-                    zomeFunctionCallBackArgs.IsError = true;
-                }
+                    // args carry the error; HandleError throws and skipped the raise below, hanging the caller
+                    FailZomeResponse(zomeFunctionCallBackArgs, $"An unknown response was received from the conductor for type 'Response' (Zome Response). Response Received: {scalarResponse}");
             }
             catch (Exception ex)
             {
-                try
-                {
-                    // Final fallback: plain byte[] HoloHash return value
-                    object rawAppResponseData = MessagePackSerializer.Deserialize<object>(appResponse.data, messagePackSerializerOptions);
-                    byte[] holoHash = rawAppResponseData as byte[];
-
-                    if (holoHash != null)
-                    {
-                        string hash = ConvertHoloHashToString(holoHash);
-                        Logger.Log($"Decoded Data:\nHoloHash: {hash}", LogType.Info);
-                        zomeFunctionCallBackArgs.ZomeReturnHash = hash;
-                    }
-                    else
-                    {
-                        string msg = $"An unknown response was received from the conductor for type 'Response' (Zome Response). Response Received: {rawAppResponseData}";
-                        zomeFunctionCallBackArgs.IsError = true;
-                        zomeFunctionCallBackArgs.Message = msg;
-                        Logger.Log(msg, LogType.Error); // args carry the error; HandleError throws and skipped the raise below, hanging the caller
-                    }
-                }
-                catch (Exception ex2)
-                {
-                    string msg = $"An unknown error occurred in HoloNETClient.DecodeZomeDataReceived. Reason: {ex2}";
-                    zomeFunctionCallBackArgs.IsError = true;
-                    zomeFunctionCallBackArgs.Message = msg;
-                    Logger.Log(msg, LogType.Error);
-                }
+                FailZomeResponse(zomeFunctionCallBackArgs, $"An unknown error occurred in HoloNETClient.DecodeZomeDataReceived. Reason: {ex}");
             }
 
             RaiseZomeDataReceivedEvent(zomeFunctionCallBackArgs);
+        }
+
+        private void FailZomeResponse(ZomeFunctionCallBackEventArgs args, string message)
+        {
+            args.IsError = true;
+            args.Message = message;
+            Logger.Log(message, LogType.Error);
         }
 
         // New in Holochain 0.7.0 - App API.
@@ -888,7 +809,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         }
 
         /// <summary>Logs, raises <paramref name="handler"/> and completes the awaiting call for <paramref name="args"/>.Id.</summary>
-        private void RaiseAppEvent<T>(T args, Delegate handler, Dictionary<string, TaskCompletionSource<T>> completions, string name) where T : HoloNETDataReceivedBaseEventArgs
+        private void RaiseAppEvent<T>(T args, Delegate handler, RequestLookup<TaskCompletionSource<T>> completions, string name) where T : HoloNETDataReceivedBaseEventArgs
         {
             LogEvent(name, args);
             handler?.DynamicInvoke(this, args);
@@ -988,51 +909,72 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             RaiseAppPeerMetaInfoReturnedEvent(args);
         }
 
-        private (Dictionary<string, object>, Dictionary<string, string> keyValuePair, string keyValuePairAsString, Record record) DecodeRawZomeData(Dictionary<object, object> rawAppResponseData, Dictionary<string, object> appResponseData, Dictionary<string, string> keyValuePair, string keyValuePairAsString, Record record = null)
+        /// <summary>
+        /// Decodes records held inside a zome function's own return type, for example the list in a page of records.
+        /// Pass the list itself, taken from <see cref="ZomeFunctionCallBackEventArgs.ZomeReturnValue"/>.
+        /// </summary>
+        /// <param name="records">The decoded list of Holochain records. Null gives an empty list.</param>
+        /// <param name="entryDataObjectType">The type each entry is mapped onto, if any.</param>
+        /// <exception cref="ArgumentException">The value is not a list of records.</exception>
+        public List<Record> DecodeRecords(object records, Type entryDataObjectType = null)
+        {
+            var decoded = new List<Record>();
+            if (records == null) return decoded;
+            if (!(records is IList<object> items))
+                throw new ArgumentException("A list of Holochain records is needed.", nameof(records));
+
+            foreach (object item in items)
+            {
+                if (!(item is Dictionary<object, object> map) || !map.ContainsKey("signed_action"))
+                    throw new ArgumentException("The list holds a value that is not a Holochain record.", nameof(records));
+
+                var keyValuePairs = new Dictionary<string, string>();
+                Record record = DecodeRawZomeData(map, new Dictionary<string, object>(), keyValuePairs, new StringBuilder());
+                if (entryDataObjectType != null)
+                    record.EntryDataObject = MapEntryDataObject(entryDataObjectType, keyValuePairs);
+                decoded.Add(record);
+            }
+            return decoded;
+        }
+
+        /// <summary>Decodes one record into <paramref name="appResponseData"/>, <paramref name="keyValuePair"/> and <paramref name="keyValuePairAsString"/>, which are added to, and returns it.</summary>
+        private Record DecodeRawZomeData(Dictionary<object, object> rawAppResponseData, Dictionary<string, object> appResponseData, Dictionary<string, string> keyValuePair, StringBuilder keyValuePairAsString, Record record = null)
         {
             string value = "";
-            var options = MessagePackSerializerOptions.Standard.WithSecurity(MessagePackSecurity.UntrustedData);
 
             if (record == null)
                 record = new Record();
 
             try
             {
-                foreach (string key in rawAppResponseData.Keys)
+                foreach (KeyValuePair<object, object> pair in rawAppResponseData)
                 {
+                    string key = (string)pair.Key;
+
                     try
                     {
                         value = "";
-                        byte[] bytes = rawAppResponseData[key] as byte[];
+                        byte[] bytes = pair.Value as byte[];
 
                         if (bytes != null)
                         {
                             if (key == "entry")
                             {
-                                string byteString = "";
-
-                                for (int i = 0; i < bytes.Length; i++)
-                                    byteString = string.Concat(byteString, bytes[i], ",");
-
-                                byteString = byteString.Substring(0, byteString.Length - 1);
-
-                                Dictionary<object, object> entry = MessagePackSerializer.Deserialize<Dictionary<object, object>>(bytes, options);
+                                Dictionary<object, object> entry = MessagePackSerializer.Deserialize<Dictionary<object, object>>(bytes, messagePackSerializerOptions);
                                 Dictionary<string, object> decodedEntry = new Dictionary<string, object>();
 
                                 if (entry != null)
                                 {
-                                    foreach (object entryKey in entry.Keys)
+                                    foreach (KeyValuePair<object, object> field in entry)
                                     {
-                                        //decodedEntry[entryKey.ToString()] = (entry[entryKey]?.ToString() ?? "null"); // current-culture formatting
-                                        decodedEntry[entryKey.ToString()] = ToInvariantString(entry[entryKey]);
-                                        //keyValuePair[entryKey.ToString()] = (entry[entryKey]?.ToString() ?? "null"); // current-culture formatting
-                                        keyValuePair[entryKey.ToString()] = ToInvariantString(entry[entryKey]);
-                                        //keyValuePairAsString = string.Concat(keyValuePairAsString, entryKey.ToString(), "=", (entry[entryKey]?.ToString() ?? "null"), "\n"); // current-culture formatting
-                                        keyValuePairAsString = string.Concat(keyValuePairAsString, entryKey.ToString(), "=", ToInvariantString(entry[entryKey]), "\n");
+                                        string name = field.Key.ToString();
+                                        string text = ToInvariantString(field.Value); // not ToString(), which uses the current culture
+                                        decodedEntry[name] = text;
+                                        keyValuePair[name] = text;
+                                        keyValuePairAsString.Append(name).Append('=').Append(text).Append('\n');
                                     }
 
                                     record.Bytes = bytes;
-                                    record.BytesString = byteString;
                                     record.EntryKeyValuePairs = decodedEntry;
                                     appResponseData[key] = record;
                                 }
@@ -1042,22 +984,21 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                         }
                         else
                         {
-                            Dictionary<object, object> dict = rawAppResponseData[key] as Dictionary<object, object>;
+                            Dictionary<object, object> dict = pair.Value as Dictionary<object, object>;
 
                             if (dict != null)
                             {
                                 Dictionary<string, object> tempDict = new Dictionary<string, object>();
-                                (tempDict, keyValuePair, keyValuePairAsString, record) = DecodeRawZomeData(dict, tempDict, keyValuePair, keyValuePairAsString, record);
+                                DecodeRawZomeData(dict, tempDict, keyValuePair, keyValuePairAsString, record);
                                 appResponseData[key] = tempDict;
                             }
-                            else if (rawAppResponseData[key] != null)
-                                //value = rawAppResponseData[key].ToString(); // current-culture formatting
-                                value = ToInvariantString(rawAppResponseData[key]);
+                            else if (pair.Value != null)
+                                value = ToInvariantString(pair.Value);
                         }
 
                         if (!string.IsNullOrEmpty(value))
                         {
-                            keyValuePairAsString = string.Concat(keyValuePairAsString, key, "=", value, "\n");
+                            keyValuePairAsString.Append(key).Append('=').Append(value).Append('\n');
                             keyValuePair[key] = value;
                             appResponseData[key] = value;
 
@@ -1133,19 +1074,21 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                 HandleError("Error in HoloNETClient.DecodeZomeReturnData method.", ex);
             }
 
-            return (appResponseData, keyValuePair, keyValuePairAsString, record);
+            return record;
         }
 
         private void RaiseSignalReceivedEvent(SignalCallBackEventArgs signalCallBackEventArgs)
         {
             LogEvent("SignalCallBack", signalCallBackEventArgs);
-            Logger.Log(string.Concat("AgentPubKey: ", signalCallBackEventArgs.AgentPubKey, ", DnaHash: ", signalCallBackEventArgs.DnaHash, ", Signal Type: ", Enum.GetName(typeof(SignalType), signalCallBackEventArgs.SignalType), ", Signal Data: ", signalCallBackEventArgs.SignalDataAsString, "\n"), LogType.Info);
+            if (Logger.IsEnabled(LogType.Info))
+                Logger.Log($"AgentPubKey: {signalCallBackEventArgs.AgentPubKey}, DnaHash: {signalCallBackEventArgs.DnaHash}, Signal Type: {signalCallBackEventArgs.SignalType}", LogType.Info);
             OnSignalCallBack?.Invoke(this, signalCallBackEventArgs);
         }
 
         private void RaiseAppInfoReceivedEvent(AppInfoCallBackEventArgs appInfoCallBackEventArgs)
         {
-            LogEvent("AppInfoCallBack", appInfoCallBackEventArgs, string.Concat("AgentPubKey: ", appInfoCallBackEventArgs.AgentPubKey, ", DnaHash: ", appInfoCallBackEventArgs.DnaHash, ", Installed App Id: ", appInfoCallBackEventArgs.InstalledAppId));
+            if (Logger.IsEnabled(LogType.Debug))
+                LogEvent("AppInfoCallBack", appInfoCallBackEventArgs, string.Concat("AgentPubKey: ", appInfoCallBackEventArgs.AgentPubKey, ", DnaHash: ", appInfoCallBackEventArgs.DnaHash, ", Installed App Id: ", appInfoCallBackEventArgs.InstalledAppId));
             OnAppInfoCallBack?.Invoke(this, appInfoCallBackEventArgs);
 
             // A retrieval waiting on this app_info (RetrieveAgentPubKeyAndDnaHashFromConductorAsync) was only completed on
@@ -1170,7 +1113,8 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             if (!string.IsNullOrEmpty(zomeFunctionCallBackArgs.Id))
                 UntrackPendingCall(zomeFunctionCallBackArgs.Id);
 
-            LogEvent("ZomeFunctionCallBack", zomeFunctionCallBackArgs, string.Concat("Zome: ", zomeFunctionCallBackArgs.Zome, ", Zome Function: ", zomeFunctionCallBackArgs.ZomeFunction, ", Raw Zome Return Data: ", zomeFunctionCallBackArgs.RawZomeReturnData, ", Zome Return Data: ", zomeFunctionCallBackArgs.ZomeReturnData, ", Zome Return Hash: ", zomeFunctionCallBackArgs.ZomeReturnHash));
+            if (Logger.IsEnabled(LogType.Debug))
+                LogEvent("ZomeFunctionCallBack", zomeFunctionCallBackArgs, string.Concat("Zome: ", zomeFunctionCallBackArgs.Zome, ", Zome Function: ", zomeFunctionCallBackArgs.ZomeFunction, ", Raw Zome Return Data: ", zomeFunctionCallBackArgs.RawZomeReturnData, ", Zome Return Data: ", zomeFunctionCallBackArgs.ZomeReturnData, ", Zome Return Hash: ", zomeFunctionCallBackArgs.ZomeReturnHash));
 
             //if (_callbackLookup.ContainsKey(zomeFunctionCallBackArgs.Id) && _callbackLookup[zomeFunctionCallBackArgs.Id] != null)
             //    _callbackLookup[zomeFunctionCallBackArgs.Id].DynamicInvoke(this, zomeFunctionCallBackArgs);
@@ -1196,20 +1140,15 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             string id = zomeFunctionCallBackArgs.Id ?? "";
             _callbackLookup.TryGetValue(id, out ZomeFunctionCallBack callback);
             _taskCompletionZomeCallBack.TryGetValue(id, out TaskCompletionSource<ZomeFunctionCallBackEventArgs> completion);
-            bool cache = _cacheZomeReturnDataLookup.TryGetValue(id, out bool cacheFlag) && cacheFlag;
+            _cacheZomeReturnDataLookup.TryGetValue(id, out string cacheKey);
 
-            _zomeLookup.Remove(id);
-            _funcLookup.Remove(id);
-            _callbackLookup.Remove(id);
-            _entryDataObjectTypeLookup.Remove(id);
-            _entryDataObjectLookup.Remove(id);
-            _cacheZomeReturnDataLookup.Remove(id);
+            ForgetZomeCall(id);
             if (completion != null && _taskCompletionZomeCallBack.TryGetValue(id, out var current) && current == completion)
                 _taskCompletionZomeCallBack.Remove(id);
 
             // If the zome call requested for this to be cached then stick it in the cache.
-            if (cache)
-                _zomeReturnDataLookup[id] = zomeFunctionCallBackArgs;
+            if (cacheKey != null && !zomeFunctionCallBackArgs.IsError)
+                _zomeReturnDataLookup[cacheKey] = zomeFunctionCallBackArgs;
 
             callback?.DynamicInvoke(this, zomeFunctionCallBackArgs);
             completion?.TrySetResult(zomeFunctionCallBackArgs);
@@ -1381,6 +1320,22 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             ReadyForZomeCallsEventArgs eventArgs = new ReadyForZomeCallsEventArgs(EndPoint, HoloNETDNA.DnaHash, HoloNETDNA.AgentPubKey);
             OnReadyForZomeCalls?.Invoke(this, eventArgs);
             _taskCompletionReadyForZomeCalls.TrySetResult(eventArgs);
+        }
+
+        /// <summary>Removes what was kept to handle one zome call's reply.</summary>
+        private void ForgetZomeCall(string id)
+        {
+            lock (_requestsLock)
+            {
+                _zomeLookup.Remove(id);
+                _funcLookup.Remove(id);
+                _requestTypeLookup.Remove(id);
+            }
+
+            _callbackLookup.Remove(id);
+            _entryDataObjectTypeLookup.Remove(id);
+            _entryDataObjectLookup.Remove(id);
+            _cacheZomeReturnDataLookup.Remove(id);
         }
     }
 }

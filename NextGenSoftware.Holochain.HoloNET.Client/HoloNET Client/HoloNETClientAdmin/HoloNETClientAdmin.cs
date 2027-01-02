@@ -9,43 +9,43 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 {
     public partial class HoloNETClientAdmin : HoloNETClientBase, IHoloNETClientAdmin
     {
-        private Dictionary<string, string> _disablingAppLookup = new Dictionary<string, string>();
-        private Dictionary<string, string> _uninstallingAppLookup = new Dictionary<string, string>();
-        private Dictionary<string, TaskCompletionSource<AgentPubKeyGeneratedCallBackEventArgs>> _taskCompletionAgentPubKeyGeneratedCallBack = new Dictionary<string, TaskCompletionSource<AgentPubKeyGeneratedCallBackEventArgs>>();
-        private Dictionary<string, TaskCompletionSource<AppInstalledCallBackEventArgs>> _taskCompletionAppInstalledCallBack = new Dictionary<string, TaskCompletionSource<AppInstalledCallBackEventArgs>>();
-        private Dictionary<string, TaskCompletionSource<AppUninstalledCallBackEventArgs>> _taskCompletionAppUninstalledCallBack = new Dictionary<string, TaskCompletionSource<AppUninstalledCallBackEventArgs>>();
-        private Dictionary<string, TaskCompletionSource<AppEnabledCallBackEventArgs>> _taskCompletionAppEnabledCallBack = new Dictionary<string, TaskCompletionSource<AppEnabledCallBackEventArgs>>();
-        private Dictionary<string, TaskCompletionSource<AppDisabledCallBackEventArgs>> _taskCompletionAppDisabledCallBack = new Dictionary<string, TaskCompletionSource<AppDisabledCallBackEventArgs>>();
-        private Dictionary<string, TaskCompletionSource<ZomeCallCapabilityGrantedCallBackEventArgs>> _taskCompletionZomeCapabilityGrantedCallBack = new Dictionary<string, TaskCompletionSource<ZomeCallCapabilityGrantedCallBackEventArgs>>();
-        private Dictionary<string, TaskCompletionSource<AppInterfaceAttachedCallBackEventArgs>> _taskCompletionAppInterfaceAttachedCallBack = new Dictionary<string, TaskCompletionSource<AppInterfaceAttachedCallBackEventArgs>>();
-        private Dictionary<string, TaskCompletionSource<DnaRegisteredCallBackEventArgs>> _taskCompletionDnaRegisteredCallBack = new Dictionary<string, TaskCompletionSource<DnaRegisteredCallBackEventArgs>>();
-        private Dictionary<string, TaskCompletionSource<AppsListedCallBackEventArgs>> _taskCompletionAppsListedCallBack = new Dictionary<string, TaskCompletionSource<AppsListedCallBackEventArgs>>();
-        private Dictionary<string, TaskCompletionSource<DnasListedCallBackEventArgs>> _taskCompletionDnasListedCallBack = new Dictionary<string, TaskCompletionSource<DnasListedCallBackEventArgs>>();
-        private Dictionary<string, TaskCompletionSource<CellIdsListedCallBackEventArgs>> _taskCompletionCellIdsListedCallBack = new Dictionary<string, TaskCompletionSource<CellIdsListedCallBackEventArgs>>();
-        private Dictionary<string, TaskCompletionSource<AppInterfacesListedCallBackEventArgs>> _taskCompletionAppInterfacesListedCallBack = new Dictionary<string, TaskCompletionSource<AppInterfacesListedCallBackEventArgs>>();
-        private Dictionary<string, TaskCompletionSource<FullStateDumpedCallBackEventArgs>> _taskCompletionFullStateDumpedCallBack = new Dictionary<string, TaskCompletionSource<FullStateDumpedCallBackEventArgs>>();
-        private Dictionary<string, TaskCompletionSource<StateDumpedCallBackEventArgs>> _taskCompletionStateDumpedCallBack = new Dictionary<string, TaskCompletionSource<StateDumpedCallBackEventArgs>>();
-        private Dictionary<string, TaskCompletionSource<DnaDefinitionReturnedCallBackEventArgs>> _taskCompletionDnaDefinitionReturnedCallBack = new Dictionary<string, TaskCompletionSource<DnaDefinitionReturnedCallBackEventArgs>>();
-        private Dictionary<string, TaskCompletionSource<CoordinatorsUpdatedCallBackEventArgs>> _taskCompletionCoordinatorsUpdatedCallBack = new Dictionary<string, TaskCompletionSource<CoordinatorsUpdatedCallBackEventArgs>>();
-        private Dictionary<string, TaskCompletionSource<AgentInfoReturnedCallBackEventArgs>> _taskCompletionAgentInfoReturnedCallBack = new Dictionary<string, TaskCompletionSource<AgentInfoReturnedCallBackEventArgs>>();
+        private RequestLookup<string> _disablingAppLookup = new RequestLookup<string>();
+        private RequestLookup<string> _uninstallingAppLookup = new RequestLookup<string>();
+        private RequestLookup<TaskCompletionSource<AgentPubKeyGeneratedCallBackEventArgs>> _taskCompletionAgentPubKeyGeneratedCallBack = new RequestLookup<TaskCompletionSource<AgentPubKeyGeneratedCallBackEventArgs>>();
+        private RequestLookup<TaskCompletionSource<AppInstalledCallBackEventArgs>> _taskCompletionAppInstalledCallBack = new RequestLookup<TaskCompletionSource<AppInstalledCallBackEventArgs>>();
+        private RequestLookup<TaskCompletionSource<AppUninstalledCallBackEventArgs>> _taskCompletionAppUninstalledCallBack = new RequestLookup<TaskCompletionSource<AppUninstalledCallBackEventArgs>>();
+        private RequestLookup<TaskCompletionSource<AppEnabledCallBackEventArgs>> _taskCompletionAppEnabledCallBack = new RequestLookup<TaskCompletionSource<AppEnabledCallBackEventArgs>>();
+        private RequestLookup<TaskCompletionSource<AppDisabledCallBackEventArgs>> _taskCompletionAppDisabledCallBack = new RequestLookup<TaskCompletionSource<AppDisabledCallBackEventArgs>>();
+        private RequestLookup<TaskCompletionSource<ZomeCallCapabilityGrantedCallBackEventArgs>> _taskCompletionZomeCapabilityGrantedCallBack = new RequestLookup<TaskCompletionSource<ZomeCallCapabilityGrantedCallBackEventArgs>>();
+        private RequestLookup<TaskCompletionSource<AppInterfaceAttachedCallBackEventArgs>> _taskCompletionAppInterfaceAttachedCallBack = new RequestLookup<TaskCompletionSource<AppInterfaceAttachedCallBackEventArgs>>();
+        private RequestLookup<TaskCompletionSource<DnaRegisteredCallBackEventArgs>> _taskCompletionDnaRegisteredCallBack = new RequestLookup<TaskCompletionSource<DnaRegisteredCallBackEventArgs>>();
+        private RequestLookup<TaskCompletionSource<AppsListedCallBackEventArgs>> _taskCompletionAppsListedCallBack = new RequestLookup<TaskCompletionSource<AppsListedCallBackEventArgs>>();
+        private RequestLookup<TaskCompletionSource<DnasListedCallBackEventArgs>> _taskCompletionDnasListedCallBack = new RequestLookup<TaskCompletionSource<DnasListedCallBackEventArgs>>();
+        private RequestLookup<TaskCompletionSource<CellIdsListedCallBackEventArgs>> _taskCompletionCellIdsListedCallBack = new RequestLookup<TaskCompletionSource<CellIdsListedCallBackEventArgs>>();
+        private RequestLookup<TaskCompletionSource<AppInterfacesListedCallBackEventArgs>> _taskCompletionAppInterfacesListedCallBack = new RequestLookup<TaskCompletionSource<AppInterfacesListedCallBackEventArgs>>();
+        private RequestLookup<TaskCompletionSource<FullStateDumpedCallBackEventArgs>> _taskCompletionFullStateDumpedCallBack = new RequestLookup<TaskCompletionSource<FullStateDumpedCallBackEventArgs>>();
+        private RequestLookup<TaskCompletionSource<StateDumpedCallBackEventArgs>> _taskCompletionStateDumpedCallBack = new RequestLookup<TaskCompletionSource<StateDumpedCallBackEventArgs>>();
+        private RequestLookup<TaskCompletionSource<DnaDefinitionReturnedCallBackEventArgs>> _taskCompletionDnaDefinitionReturnedCallBack = new RequestLookup<TaskCompletionSource<DnaDefinitionReturnedCallBackEventArgs>>();
+        private RequestLookup<TaskCompletionSource<CoordinatorsUpdatedCallBackEventArgs>> _taskCompletionCoordinatorsUpdatedCallBack = new RequestLookup<TaskCompletionSource<CoordinatorsUpdatedCallBackEventArgs>>();
+        private RequestLookup<TaskCompletionSource<AgentInfoReturnedCallBackEventArgs>> _taskCompletionAgentInfoReturnedCallBack = new RequestLookup<TaskCompletionSource<AgentInfoReturnedCallBackEventArgs>>();
         // Which grant_zome_call_capability payload this conductor accepts: true = Holochain 0.7.1+, false = 0.7.0, null = not yet known.
         private bool? _conductorUsesV071CapGrants;
-        private Dictionary<string, TaskCompletionSource<AgentInfoAddedCallBackEventArgs>> _taskCompletionAgentInfoAddedCallBack = new Dictionary<string, TaskCompletionSource<AgentInfoAddedCallBackEventArgs>>();
-        private Dictionary<string, TaskCompletionSource<CloneCellDeletedCallBackEventArgs>> _taskCompletionCloneCellDeletedCallBack = new Dictionary<string, TaskCompletionSource<CloneCellDeletedCallBackEventArgs>>();
-        private Dictionary<string, TaskCompletionSource<StorageInfoReturnedCallBackEventArgs>> _taskCompletionStorageInfoReturnedCallBack = new Dictionary<string, TaskCompletionSource<StorageInfoReturnedCallBackEventArgs>>();
-        private Dictionary<string, TaskCompletionSource<NetworkStatsDumpedCallBackEventArgs>> _taskCompletionNetworkStatsDumpedCallBack = new Dictionary<string, TaskCompletionSource<NetworkStatsDumpedCallBackEventArgs>>();
-        private Dictionary<string, TaskCompletionSource<NetworkMetricsDumpedCallBackEventArgs>> _taskCompletionNetworkMetricsDumpedCallBack = new Dictionary<string, TaskCompletionSource<NetworkMetricsDumpedCallBackEventArgs>>();
-        private Dictionary<string, TaskCompletionSource<RecordsGraftedCallBackEventArgs>> _taskCompletionRecordsGraftedCallBack = new Dictionary<string, TaskCompletionSource<RecordsGraftedCallBackEventArgs>>();
-        private Dictionary<string, TaskCompletionSource<AdminInterfacesAddedCallBackEventArgs>> _taskCompletionAdminInterfacesAddedCallBack = new Dictionary<string, TaskCompletionSource<AdminInterfacesAddedCallBackEventArgs>>();
+        private RequestLookup<TaskCompletionSource<AgentInfoAddedCallBackEventArgs>> _taskCompletionAgentInfoAddedCallBack = new RequestLookup<TaskCompletionSource<AgentInfoAddedCallBackEventArgs>>();
+        private RequestLookup<TaskCompletionSource<CloneCellDeletedCallBackEventArgs>> _taskCompletionCloneCellDeletedCallBack = new RequestLookup<TaskCompletionSource<CloneCellDeletedCallBackEventArgs>>();
+        private RequestLookup<TaskCompletionSource<StorageInfoReturnedCallBackEventArgs>> _taskCompletionStorageInfoReturnedCallBack = new RequestLookup<TaskCompletionSource<StorageInfoReturnedCallBackEventArgs>>();
+        private RequestLookup<TaskCompletionSource<NetworkStatsDumpedCallBackEventArgs>> _taskCompletionNetworkStatsDumpedCallBack = new RequestLookup<TaskCompletionSource<NetworkStatsDumpedCallBackEventArgs>>();
+        private RequestLookup<TaskCompletionSource<NetworkMetricsDumpedCallBackEventArgs>> _taskCompletionNetworkMetricsDumpedCallBack = new RequestLookup<TaskCompletionSource<NetworkMetricsDumpedCallBackEventArgs>>();
+        private RequestLookup<TaskCompletionSource<RecordsGraftedCallBackEventArgs>> _taskCompletionRecordsGraftedCallBack = new RequestLookup<TaskCompletionSource<RecordsGraftedCallBackEventArgs>>();
+        private RequestLookup<TaskCompletionSource<AdminInterfacesAddedCallBackEventArgs>> _taskCompletionAdminInterfacesAddedCallBack = new RequestLookup<TaskCompletionSource<AdminInterfacesAddedCallBackEventArgs>>();
 
         // New in Holochain 0.7.0 - Admin API.
-        private Dictionary<string, TaskCompletionSource<ZomeCallCapabilityRevokedCallBackEventArgs>> _taskCompletionZomeCallCapabilityRevokedCallBack = new Dictionary<string, TaskCompletionSource<ZomeCallCapabilityRevokedCallBackEventArgs>>();
-        private Dictionary<string, TaskCompletionSource<CapabilityGrantsListedCallBackEventArgs>> _taskCompletionCapabilityGrantsListedCallBack = new Dictionary<string, TaskCompletionSource<CapabilityGrantsListedCallBackEventArgs>>();
-        private Dictionary<string, TaskCompletionSource<PeerMetaInfoReturnedCallBackEventArgs>> _taskCompletionPeerMetaInfoReturnedCallBack = new Dictionary<string, TaskCompletionSource<PeerMetaInfoReturnedCallBackEventArgs>>();
-        private Dictionary<string, TaskCompletionSource<AppAuthenticationTokenIssuedCallBackEventArgs>> _taskCompletionAppAuthenticationTokenIssuedCallBack = new Dictionary<string, TaskCompletionSource<AppAuthenticationTokenIssuedCallBackEventArgs>>();
-        private Dictionary<string, TaskCompletionSource<AppAuthenticationTokenRevokedCallBackEventArgs>> _taskCompletionAppAuthenticationTokenRevokedCallBack = new Dictionary<string, TaskCompletionSource<AppAuthenticationTokenRevokedCallBackEventArgs>>();
-        private Dictionary<string, TaskCompletionSource<CompatibleCellsReturnedCallBackEventArgs>> _taskCompletionCompatibleCellsReturnedCallBack = new Dictionary<string, TaskCompletionSource<CompatibleCellsReturnedCallBackEventArgs>>();
-        private Dictionary<string, TaskCompletionSource<AdminOpTimingsDumpedCallBackEventArgs>> _taskCompletionAdminOpTimingsDumpedCallBack = new Dictionary<string, TaskCompletionSource<AdminOpTimingsDumpedCallBackEventArgs>>();
+        private RequestLookup<TaskCompletionSource<ZomeCallCapabilityRevokedCallBackEventArgs>> _taskCompletionZomeCallCapabilityRevokedCallBack = new RequestLookup<TaskCompletionSource<ZomeCallCapabilityRevokedCallBackEventArgs>>();
+        private RequestLookup<TaskCompletionSource<CapabilityGrantsListedCallBackEventArgs>> _taskCompletionCapabilityGrantsListedCallBack = new RequestLookup<TaskCompletionSource<CapabilityGrantsListedCallBackEventArgs>>();
+        private RequestLookup<TaskCompletionSource<PeerMetaInfoReturnedCallBackEventArgs>> _taskCompletionPeerMetaInfoReturnedCallBack = new RequestLookup<TaskCompletionSource<PeerMetaInfoReturnedCallBackEventArgs>>();
+        private RequestLookup<TaskCompletionSource<AppAuthenticationTokenIssuedCallBackEventArgs>> _taskCompletionAppAuthenticationTokenIssuedCallBack = new RequestLookup<TaskCompletionSource<AppAuthenticationTokenIssuedCallBackEventArgs>>();
+        private RequestLookup<TaskCompletionSource<AppAuthenticationTokenRevokedCallBackEventArgs>> _taskCompletionAppAuthenticationTokenRevokedCallBack = new RequestLookup<TaskCompletionSource<AppAuthenticationTokenRevokedCallBackEventArgs>>();
+        private RequestLookup<TaskCompletionSource<CompatibleCellsReturnedCallBackEventArgs>> _taskCompletionCompatibleCellsReturnedCallBack = new RequestLookup<TaskCompletionSource<CompatibleCellsReturnedCallBackEventArgs>>();
+        private RequestLookup<TaskCompletionSource<AdminOpTimingsDumpedCallBackEventArgs>> _taskCompletionAdminOpTimingsDumpedCallBack = new RequestLookup<TaskCompletionSource<AdminOpTimingsDumpedCallBackEventArgs>>();
 
         //Events
 
@@ -111,12 +111,12 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         public delegate void ConductorStateDumpedCallBack(object sender, ConductorStateDumpedCallBackEventArgs e);
         /// <summary>Fired when a response arrives for DumpConductorStateAsync.</summary>
         public event ConductorStateDumpedCallBack OnConductorStateDumpedCallBack;
-        private Dictionary<string, TaskCompletionSource<ConductorStateDumpedCallBackEventArgs>> _taskCompletionConductorStateDumpedCallBack = new Dictionary<string, TaskCompletionSource<ConductorStateDumpedCallBackEventArgs>>();
+        private RequestLookup<TaskCompletionSource<ConductorStateDumpedCallBackEventArgs>> _taskCompletionConductorStateDumpedCallBack = new RequestLookup<TaskCompletionSource<ConductorStateDumpedCallBackEventArgs>>();
 
         public delegate void DirectSignalCapabilityGrantedCallBack(object sender, DirectSignalCapabilityGrantedCallBackEventArgs e);
         /// <summary>Fired when a response arrives for GrantDirectSignalCapabilityAsync.</summary>
         public event DirectSignalCapabilityGrantedCallBack OnDirectSignalCapabilityGrantedCallBack;
-        private Dictionary<string, TaskCompletionSource<DirectSignalCapabilityGrantedCallBackEventArgs>> _taskCompletionDirectSignalCapabilityGrantedCallBack = new Dictionary<string, TaskCompletionSource<DirectSignalCapabilityGrantedCallBackEventArgs>>();
+        private RequestLookup<TaskCompletionSource<DirectSignalCapabilityGrantedCallBackEventArgs>> _taskCompletionDirectSignalCapabilityGrantedCallBack = new RequestLookup<TaskCompletionSource<DirectSignalCapabilityGrantedCallBackEventArgs>>();
 
         public delegate void ZomeCallCapabilityGrantedCallBack(object sender, ZomeCallCapabilityGrantedCallBackEventArgs e);
 
@@ -421,7 +421,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         public override async Task<HoloNETConnectedEventArgs> ConnectAsync(string holochainConductorURI = "", ConnectedCallBackMode connectedCallBackMode = ConnectedCallBackMode.WaitForHolochainConductorToConnect, RetrieveAgentPubKeyAndDnaHashMode retrieveAgentPubKeyAndDnaHashMode = RetrieveAgentPubKeyAndDnaHashMode.Wait, bool retrieveAgentPubKeyAndDnaHashFromConductor = true, bool retrieveAgentPubKeyAndDnaHashFromSandbox = true, bool automaticallyAttemptToRetrieveFromConductorIfSandBoxFails = true, bool automaticallyAttemptToRetrieveFromSandBoxIfConductorFails = true, bool updateHoloNETDNAWithAgentPubKeyAndDnaHashOnceRetrieved = true)
         {
             if (string.IsNullOrEmpty(holochainConductorURI))
-                holochainConductorURI = HoloNETDNA.HolochainConductorAdminURI;
+                holochainConductorURI = AddressWhenNoneGiven(HoloNETDNA.HolochainConductorAdminURI);
 
             Log($"ADMIN: Connecting To Admin WebSocket...", LogType.Info);
             return await base.ConnectAsync(holochainConductorURI, connectedCallBackMode, retrieveAgentPubKeyAndDnaHashMode, retrieveAgentPubKeyAndDnaHashFromConductor, retrieveAgentPubKeyAndDnaHashFromSandbox, automaticallyAttemptToRetrieveFromConductorIfSandBoxFails, automaticallyAttemptToRetrieveFromSandBoxIfConductorFails, updateHoloNETDNAWithAgentPubKeyAndDnaHashOnceRetrieved);

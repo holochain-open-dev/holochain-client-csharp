@@ -23,10 +23,11 @@ Use one variant per app. They have the same API and namespaces; only the bundled
 
 ## 2. Which Holochain version?
 
-Both are supported and tested on every release.
+All three are supported and tested.
 
 - **0.7.1** is the default, and the one to use for new hApps.
 - **0.7.0** is for hApps built against hdk 0.7.0. A hApp built for 0.7.1 also runs on a 0.7.0 conductor (the OASIS hApp is tested this way).
+- **0.7.3** reopens a conductor with a lot of saved data much faster. It is not in the Embedded packages: set `HolochainConductorVersion = "0.7.3"` and HoloNET downloads it, or run your own. hApps built for 0.7.1 run on it unchanged. Going back from 0.7.3 to an earlier Holochain with the same conductor data has not been tested, so keep a copy of that data before you move up.
 
 With a dual-version Embedded package, choose the version per client:
 
@@ -36,10 +37,10 @@ var dna = new HoloNETDNA { EmbeddedHolochainVersion = EmbeddedHolochainVersion.V
 
 ## 3. Install a hApp and call a zome function
 
-The admin client does the whole Holochain 0.7.0 and 0.7.1 setup in one call:
+The admin client does the whole Holochain 0.7 setup in one call:
 
 1. Generates an agent key.
-2. Installs the `.happ` (or keeps it if it's already installed).
+2. Installs the `.happ` (or keeps it if it's already installed, when you pass `uninstallhAppIfAlreadyInstalled: false`).
 3. Enables it.
 4. Grants zome-call signing.
 5. Attaches an app interface and issues the app authentication token.
@@ -52,7 +53,7 @@ using NextGenSoftware.Holochain.HoloNET.Client;
 var admin = new HoloNETClientAdmin(new HoloNETDNA { HolochainConductorMode = HolochainConductorModeEnum.UseEmbedded });
 await admin.ConnectAsync();
 
-var app = await admin.InstallEnableSignAttachAndConnectToHappAsync("my-app", @"C:\hApps\my-app.happ", "my-role");
+var app = await admin.InstallEnableSignAttachAndConnectToHappAsync("my-app", @"C:\hApps\my-app.happ", "my-role", uninstallhAppIfAlreadyInstalled: false);
 if (!app.IsAppConnected)
     throw new Exception(app.Message);
 
@@ -64,6 +65,8 @@ if (result.IsError)
 else
     Console.WriteLine(result.ZomeReturnHash); // the new record's ActionHash
 ```
+
+> **Keep the app that's there.** Versions up to and including 4.6.6 delete an app that's already installed, with its agent key and usually its data, unless you pass `uninstallhAppIfAlreadyInstalled: false`. Always pass it. Pass `true` only when you want to start again from nothing.
 
 On an Android phone use the Holochain runtime on the phone (the shared [Holochain Service Runtime](https://github.com/NextGenSoftwareUK/android-service-runtime) or a built-in conductor, as Our World does through the OASIS Edge runtime ([Edge Runtime only](https://github.com/NextGenSoftwareUK/OASIS/releases/tag/OASIS-Edge-Runtime-v1.2.0), [OGEngineClient + Edge](https://github.com/NextGenSoftwareUK/OASIS/releases/tag/OGEngineClient-Edge-v2.1.0), [OGEngineClient + Edge + Unity](https://github.com/NextGenSoftwareUK/OASIS/releases/tag/OASIS-Edge-Unity-v1.1.0), [OGEngineClient RemoteOnly](https://github.com/NextGenSoftwareUK/OASIS/releases/tag/OGEngineClient-RemoteOnly-v2.1.0))); the `holonet-android` template wires it in ([details](templates.md#running-on-mobile-and-in-the-browser)). Android and iOS runtime libraries for apps: [Holochain 0.7 for OASIS: Android + iOS (oasis-holochain-0.7-v1.1.0)](https://github.com/NextGenSoftwareUK/android-service-runtime/releases/tag/oasis-holochain-0.7-v1.1.0) (the templates download the Android ones on the first build).
 
@@ -90,13 +93,13 @@ var admin = new HoloNETClientAdmin(new HoloNETDNA
 - **Your own entry types as C# classes:** see the [HoloNET ORM guide](orm-guide.md).
 - **Multiplayer:** see the [HyperNET guide](hypernet-guide.md).
 
-## 5. Things that trip people up on Holochain 0.7.0 and 0.7.1
+## 5. Things that trip people up on Holochain 0.7
 
 - **ActionHash vs EntryHash.** Updates and deletes take the ActionHash of the record (`result.ZomeReturnHash` after a create). The ORM handles this for you.
 - **App authentication tokens.** Since 0.6, every app-interface connection needs a token from the admin API. `InstallEnableSignAttachAndConnectToHappAsync` gets one. If you connect an app client yourself, call `admin.IssueAppAuthenticationTokenAsync` and set `HoloNETDNA.AppAuthenticationToken`.
-- **Capability grants.** Holochain 0.7.0 and 0.7.1 reject unrestricted grants for zome-call signing. HoloNET defaults to `CapGrantAccessType.Assigned`, which is correct.
+- **Capability grants.** Holochain 0.7 rejects unrestricted grants for zome-call signing. HoloNET defaults to `CapGrantAccessType.Assigned`, which is correct.
 - **Sync methods inside events.** Every method has a sync version, and they are safe to call from inside HoloNET's own event handlers. Prefer the `Async` versions anyway.
 
 ## 6. Logging
 
-HoloNET logs to the console and to `%APPDATA%\NextGenSoftware\HoloNET\Logs`. Set this up with `HoloNETDNA.LogToConsole`, `LogToFile`, `LogPath`, `FileLoggingMode` and `ConsoleLoggingMode`, or pass your own `ILogProvider` to the client's constructor.
+HoloNET logs to the console. Set `HoloNETDNA.LogToFile` to `true` to also log to `%APPDATA%\NextGenSoftware\HoloNET\Logs`. Set this up with `HoloNETDNA.LogToConsole`, `LogToFile`, `LogPath`, `FileLoggingMode` and `ConsoleLoggingMode`, or pass your own `ILogProvider` to the client's constructor.

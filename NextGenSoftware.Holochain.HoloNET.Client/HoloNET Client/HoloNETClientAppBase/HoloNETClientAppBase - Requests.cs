@@ -322,7 +322,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                 string requestId = __requestId; // see RetrieveAgentPubKeyAndDnaHashFromConductorAsync
                 var appInfoRetrieved = new TaskCompletionSource<AppInfoCallBackEventArgs>(TaskCreationOptions.RunContinuationsAsynchronously);
                 _taskCompletionAppInfoRetrieved[requestId] = appInfoRetrieved;
-                TrackPendingCall(requestId, _taskCompletionAppInfoRetrieved);
+                TrackRequest(requestId, _taskCompletionAppInfoRetrieved);
 
                 if (!string.IsNullOrEmpty(roleName))
                     _roleLookup[requestId] = roleName;
@@ -708,23 +708,31 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                     return new ZomeFunctionCallBackEventArgs() { EndPoint = EndPoint, Id = id, Zome = zome, ZomeFunction = function, IsError = true, Message = "The AgentPubKey cannot be empty, please either set manually in the HoloNETDNA.DnaHash property or wait till the ReadyForZomeCalls event is fired before attempting to make a zome call." };
                 //throw new InvalidOperationException("The AgentPubKey cannot be empty, please either set manually in the HoloNETDNA.AgentPubKey property or wait till the ReadyForZomeCalls event is fired before attempting to make a zome call.");
 
-                Logger.Log($"Calling Zome Function {function} on Zome {zome} with Id {id} On Holochain Conductor...", LogType.Info, true);
+                if (Logger.IsEnabled(LogType.Info))
+                    Logger.Log($"Calling Zome Function {function} on Zome {zome} with Id {id} On Holochain Conductor...", LogType.Info, true);
 
-                _cacheZomeReturnDataLookup[id] = cachReturnData;
+                // A result is cached for this call: the same id, zome, function and arguments. Reusing an id for a different call asks the conductor.
+                string cacheKey = cachReturnData ? string.Join("|", id, zome, function, Convert.ToBase64String(MessagePack.MessagePackSerializer.Serialize(paramsObject))) : null;
+
+                if (cachReturnData)
+                    _cacheZomeReturnDataLookup[id] = cacheKey;
+                else
+                    _cacheZomeReturnDataLookup.Remove(id);
 
                 if (cachReturnData)
                 {
-                    if (_zomeReturnDataLookup.ContainsKey(id))
+                    if (_zomeReturnDataLookup.ContainsKey(cacheKey))
                     {
                         Logger.Log("Caching Enabled so returning data from cache...", LogType.Info);
-                        Logger.Log(string.Concat("Id: ", _zomeReturnDataLookup[id].Id, ", Zome: ", _zomeReturnDataLookup[id].Zome, ", Zome Function: ", _zomeReturnDataLookup[id].ZomeFunction, ", Raw Zome Return Data: ", _zomeReturnDataLookup[id].RawZomeReturnData, ", Zome Return Data: ", _zomeReturnDataLookup[id].ZomeReturnData, ", JSON Raw Data: ", _zomeReturnDataLookup[id].RawJSONData), LogType.Info);
-                        //Logger.Log(string.Concat("Id: ", _zomeReturnDataLookup[id].Id, ", Zome: ", _zomeReturnDataLookup[id].Zome, ", Zome Function: ", _zomeReturnDataLookup[id].ZomeFunction, ", Is Zome Call Successful: ", _zomeReturnDataLookup[id].IsCallSuccessful ? "True" : "False", ", Raw Zome Return Data: ", _zomeReturnDataLookup[id].RawZomeReturnData, ", Zome Return Data: ", _zomeReturnDataLookup[id].ZomeReturnData, ", JSON Raw Data: ", _zomeReturnDataLookup[id].RawJSONData), LogType.Info);
+                        if (Logger.IsEnabled(LogType.Info))
+                            Logger.Log(string.Concat("Id: ", _zomeReturnDataLookup[cacheKey].Id, ", Zome: ", _zomeReturnDataLookup[cacheKey].Zome, ", Zome Function: ", _zomeReturnDataLookup[cacheKey].ZomeFunction, ", Raw Zome Return Data: ", _zomeReturnDataLookup[cacheKey].RawZomeReturnData, ", Zome Return Data: ", _zomeReturnDataLookup[cacheKey].ZomeReturnData, ", JSON Raw Data: ", _zomeReturnDataLookup[cacheKey].RawJSONData), LogType.Info);
+                        //Logger.Log(string.Concat("Id: ", _zomeReturnDataLookup[cacheKey].Id, ", Zome: ", _zomeReturnDataLookup[cacheKey].Zome, ", Zome Function: ", _zomeReturnDataLookup[cacheKey].ZomeFunction, ", Is Zome Call Successful: ", _zomeReturnDataLookup[cacheKey].IsCallSuccessful ? "True" : "False", ", Raw Zome Return Data: ", _zomeReturnDataLookup[cacheKey].RawZomeReturnData, ", Zome Return Data: ", _zomeReturnDataLookup[cacheKey].ZomeReturnData, ", JSON Raw Data: ", _zomeReturnDataLookup[cacheKey].RawJSONData), LogType.Info);
 
                         if (callback != null)
-                            callback.DynamicInvoke(this, _zomeReturnDataLookup[id]);
+                            callback.DynamicInvoke(this, _zomeReturnDataLookup[cacheKey]);
 
-                        OnZomeFunctionCallBack?.Invoke(this, _zomeReturnDataLookup[id]);
-                        _taskCompletionZomeCallBack[id].TrySetResult(_zomeReturnDataLookup[id]);
+                        OnZomeFunctionCallBack?.Invoke(this, _zomeReturnDataLookup[cacheKey]);
+                        _taskCompletionZomeCallBack[id].TrySetResult(_zomeReturnDataLookup[cacheKey]);
 
                         Task<ZomeFunctionCallBackEventArgs> returnValue = _taskCompletionZomeCallBack[id].Task;
                         _taskCompletionZomeCallBack.Remove(id);
@@ -735,8 +743,11 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 
                 if (matchIdToZomeFuncInCallback || HoloNETDNA.EnforceRequestToResponseIdMatchingBehaviour != EnforceRequestToResponseIdMatchingBehaviour.Ignore)
                 {
-                    _zomeLookup[id] = zome;
-                    _funcLookup[id] = function;
+                    lock (_requestsLock)
+                    {
+                        _zomeLookup[id] = zome;
+                        _funcLookup[id] = function;
+                    }
                 }
 
                 if (callback != null)
@@ -798,7 +809,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                     Task<ZomeFunctionCallBackEventArgs> zomeResultTask = _taskCompletionZomeCallBack[id].Task;
 
                     //await SendHoloNETRequestAsync(holoNETData, HoloNETRequestType.ZomeCall, id);
-                    TrackPendingCall(id, _taskCompletionZomeCallBack);
+                    TrackRequest(id, _taskCompletionZomeCallBack);
                     await SendTrackedRequestAsync(holoNETData, HoloNETRequestType.ZomeCall, id);
 
                     if (zomeResultCallBackMode == ConductorResponseCallBackMode.WaitForHolochainConductorResponse)
@@ -817,6 +828,8 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                                 string timeoutMsg = $"Zome call to {zome}.{function} (Id: {id}) timed out after {timeoutSeconds} seconds.";
                                 HandleError(timeoutMsg, null);
                                 _taskCompletionZomeCallBack.Remove(id);
+                                ForgetZomeCall(id);
+                                UntrackPendingCall(id);
                                 return new ZomeFunctionCallBackEventArgs() { EndPoint = EndPoint, Id = id, Zome = zome, ZomeFunction = function, IsError = true, Message = timeoutMsg };
                             }
                         }
@@ -1534,7 +1547,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             return bytes;
         }
 
-        private async Task<T> CallFunctionAsync<T>(HoloNETRequestType requestType, string holochainConductorFunctionName, dynamic holoNETDataDetailed, Dictionary<string, TaskCompletionSource<T>> taskCompletionCallBack, string eventCallBackName, ConductorResponseCallBackMode conductorResponseCallBackMode = ConductorResponseCallBackMode.WaitForHolochainConductorResponse, string id = null) where T : HoloNETDataReceivedBaseEventArgs, new()
+        private async Task<T> CallFunctionAsync<T>(HoloNETRequestType requestType, string holochainConductorFunctionName, dynamic holoNETDataDetailed, RequestLookup<TaskCompletionSource<T>> taskCompletionCallBack, string eventCallBackName, ConductorResponseCallBackMode conductorResponseCallBackMode = ConductorResponseCallBackMode.WaitForHolochainConductorResponse, string id = null) where T : HoloNETDataReceivedBaseEventArgs, new()
         {
             HoloNETData holoNETData = new HoloNETData()
             {
@@ -1547,13 +1560,18 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 
             taskCompletionCallBack[id] = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
             Task<T> returnValue = taskCompletionCallBack[id].Task;
-            TrackPendingCall(id, taskCompletionCallBack);
+            TrackRequest(id, taskCompletionCallBack);
             //await SendHoloNETRequestAsync(holoNETData, requestType, id);
             await SendTrackedRequestAsync(holoNETData, requestType, id);
 
             if (conductorResponseCallBackMode == ConductorResponseCallBackMode.WaitForHolochainConductorResponse)
             {
                 //Task<T> returnValue = taskCompletionCallBack[id].Task;
+                TimeSpan limit = ReplyTimeLimit(holochainConductorFunctionName);
+
+                if (!await CompletesWithinAsync(returnValue, limit))
+                    FailPendingCall(id, $"The conductor did not answer {holochainConductorFunctionName} within {limit.TotalSeconds} seconds.");
+
                 T result = await returnValue;
                 UntrackPendingCall(id);
                 return result;

@@ -7,7 +7,7 @@ The ORM maps your C# classes onto your hApp's entries. You call `SaveAsync`, `Lo
 - Packages: `NextGenSoftware.Holochain.HoloNET.ORM`, with `.Embedded`, `.Embedded.Holochain071` and `.Embedded.Holochain070` variants.
 - Every member: [API reference](api/ORM.md). The README describes [HoloNETEntryBase](../README.md#holonetentrybaseclass), [HoloNETAuditEntryBase](../README.md#holonetauditentrybaseclass), [HoloNETCollection](../README.md#holonetcollection) and [HoloNETObservableCollection](../README.md#holonetobservablecollection) in full.
 
-Every example below is taken from the live tests, which run against real Holochain 0.7.0 and 0.7.1 conductors and the OASIS hApp.
+Every example below is taken from the live tests, which run against real Holochain 0.7.3, 0.7.1 and 0.7.0 conductors and the OASIS hApp.
 
 ## 1. An entry model
 
@@ -144,5 +144,5 @@ The collection also tracks its own state:
 ## 6. Tips
 
 - **One client per agent.** Share one `IHoloNETClientAppAgent` between your entries and collections, rather than letting each create its own connection.
-- **Version coverage.** The ORM is tested end to end on Holochain 0.7.0 and 0.7.1 (line coverage 93%).
+- **Version coverage.** The ORM is tested end to end on Holochain 0.7.3, 0.7.1 and 0.7.0 (line coverage 93%).
 - **Generating models.** WEB5 STAR can generate both the C# models and the Rust zome from one description. See the [STAR hApp generation guide](star-happ-generation.md).

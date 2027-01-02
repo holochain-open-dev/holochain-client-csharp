@@ -3,6 +3,7 @@
 
   python scripts/release_notes.py check [vX.Y.Z]                       fails when the version (default: packages.json) has no real changelog section
   python scripts/release_notes.py write vX.Y.Z <nupkg dir> <out dir>   writes title.txt and notes.md: the changelog section, NuGet links and a compare link
+  python scripts/release_notes.py package vX.Y.Z                       prints the NuGet release notes every package of that version carries
 
 Every workflow that creates a HoloNET release uses this, and runs "check" before anything is published, so a release can't go out without its description.
 """
@@ -84,6 +85,14 @@ def notes(changelog, tag, files):
     return body + f'[CHANGELOG.md]({URL}/blob/main/CHANGELOG.md) · [Docs]({URL}/tree/main/docs)\n'
 
 
+def package_notes(changelog, tag):
+    """What every package of the version shows as its NuGet release notes: a line naming the release, then the changelog section.
+    holonet_packages.py writes it into each project, and verify-packed fails when a packed package carries anything else."""
+    rest, text, _ = section(changelog, tag)
+    heading = f'HoloNET {tag[1:]}' + (f' {rest}' if rest else '')
+    return f'{heading}\n\nEvery HoloNET package is released together at this version. Release: {URL}/releases/tag/{tag}\n\n{absolute_links(unwrap(text), tag)}\n'
+
+
 def read(*path):
     with open(os.path.join(REPO, *path), encoding='utf-8-sig') as f:
         return f.read()
@@ -95,6 +104,9 @@ def main(a):
             tag = a[1] if len(a) == 2 else 'v' + json.loads(read('packages.json'))['version']
             section(read('CHANGELOG.md'), tag)
             print(f'{tag} has its release description in CHANGELOG.md.')
+            return 0
+        if len(a) == 2 and a[0] == 'package':
+            sys.stdout.write(package_notes(read('CHANGELOG.md'), a[1]))
             return 0
         if len(a) == 4 and a[0] == 'write':
             changelog = read('CHANGELOG.md')

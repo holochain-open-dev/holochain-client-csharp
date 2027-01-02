@@ -36,6 +36,19 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Action<string>> _pendingCompletions = new System.Collections.Concurrent.ConcurrentDictionary<string, Action<string>>();
 
         /// <summary>Registers how to fail the call waiting on <paramref name="completions"/>[<paramref name="id"/>].</summary>
+        private protected void TrackRequest<T>(string id, RequestLookup<TaskCompletionSource<T>> completions) where T : HoloNETDataReceivedBaseEventArgs, new()
+        {
+            _pendingCompletions[id] = reason =>
+            {
+                if (completions.TryGetValue(id, out TaskCompletionSource<T> completion))
+                {
+                    completions.Remove(id);
+                    completion.TrySetResult(new T { EndPoint = EndPoint, Id = id, IsError = true, Message = reason });
+                }
+            };
+        }
+
+        /// <summary>Registers how to fail the call waiting on <paramref name="completions"/>[<paramref name="id"/>], for classes that derive from the client and keep their own calls.</summary>
         protected void TrackPendingCall<T>(string id, Dictionary<string, TaskCompletionSource<T>> completions) where T : HoloNETDataReceivedBaseEventArgs, new()
         {
             _pendingCompletions[id] = reason =>
@@ -50,6 +63,30 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 
         /// <summary>The call finished normally; stop tracking it.</summary>
         protected void UntrackPendingCall(string id) => _pendingCompletions.TryRemove(id, out _);
+
+        /// <summary>How long to wait for the conductor to answer. Installing compiles the hApp, so it is given much longer.</summary>
+        private protected TimeSpan ReplyTimeLimit(string conductorFunctionName = null)
+        {
+            var seconds = HoloNETDNA.NetworkConfig?.RequestTimeoutS ?? 60;
+
+            if (conductorFunctionName == "install_app" || conductorFunctionName == "update_coordinators")
+                seconds *= 15;
+
+            return TimeSpan.FromSeconds(seconds);
+        }
+
+        /// <summary>Returns whether <paramref name="reply"/> completed within <paramref name="limit"/>.</summary>
+        private protected static async Task<bool> CompletesWithinAsync(Task reply, TimeSpan limit)
+        {
+            using (var delayCancellation = new System.Threading.CancellationTokenSource())
+            {
+                if (await Task.WhenAny(reply, Task.Delay(limit, delayCancellation.Token)) != reply)
+                    return false;
+
+                delayCancellation.Cancel();
+                return true;
+            }
+        }
 
         /// <summary>Fails one waiting call (e.g. its send failed).</summary>
         protected void FailPendingCall(string id, string reason)
@@ -69,7 +106,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         protected static bool IsValidRequestId(string id) => ulong.TryParse(id, out _);
 
         /// <summary>
-        /// Sends the request for a call registered with <see cref="TrackPendingCall"/>; if it can't be sent (not connected,
+        /// Sends the request for a call registered with <see cref="TrackRequest"/>; if it can't be sent (not connected,
         /// invalid id, send error) the call is failed straight away instead of waiting forever.
         /// </summary>
         protected async Task SendTrackedRequestAsync(HoloNETData holoNETData, HoloNETRequestType requestType, string id)
@@ -186,10 +223,21 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             }
         }
 
-        private string HcHolochainPathArgument() => string.IsNullOrEmpty(_hcHolochainPath) ? "" : $" -H '{_hcHolochainPath}'";
 
         protected int _currentId = 0;
         protected MessagePackSerializerOptions messagePackSerializerOptions = MessagePackSerializerOptions.Standard.WithSecurity(MessagePackSecurity.UntrustedData);
+        // Calls come from any thread and answers arrive on the WebSocket's. These collections keep the types that derived classes were built against, so the client
+        // only uses them (and the zome and function names) while it holds this lock.
+        private protected readonly object _requestsLock = new object();
+
+        private string _lastAddress;
+        private (string Admin, string App) _settingsAtLastConnect;
+
+        // Connecting again without an address goes back to the conductor last used, unless the addresses in HoloNETDNA have changed since.
+        private protected string AddressWhenNoneGiven(string addressInSettings)
+        {
+            return _lastAddress != null && _settingsAtLastConnect == (HoloNETDNA.HolochainConductorAdminURI, HoloNETDNA.HolochainConductorAppAgentURI) ? _lastAddress : addressInSettings;
+        }
         protected List<string> _pendingRequests = new List<string>();
         protected bool _connectingAsync = false;
         protected bool _updateDnaHashAndAgentPubKey = true;
@@ -198,6 +246,19 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         //protected static Dictionary<string, SigningCredentials> _signingCredentialsForCell = new Dictionary<string, SigningCredentials>();
         protected static System.Collections.Concurrent.ConcurrentDictionary<string, SigningCredentials> _signingCredentialsForCell = new System.Collections.Concurrent.ConcurrentDictionary<string, SigningCredentials>();
         protected Dictionary<string, HoloNETRequestType> _requestTypeLookup = new Dictionary<string, HoloNETRequestType>();
+
+        /// <summary>Like <see cref="TryGetRequestType"/>, for the last handler of a reply: the record is removed so the table does not grow.</summary>
+        private protected bool TakeRequestType(string id, out HoloNETRequestType requestType)
+        {
+            lock (_requestsLock)
+                return _requestTypeLookup.Remove(id, out requestType);
+        }
+
+        private protected bool TryGetRequestType(string id, out HoloNETRequestType requestType)
+        {
+            lock (_requestsLock)
+                return _requestTypeLookup.TryGetValue(id, out requestType);
+        }
 
         //[DllImport("Shlwapi.dll", SetLastError = true, CharSet = CharSet.Auto)]
         //static extern uint AssocQueryString(AssocF flags, AssocStr str, string pszAssoc, string pszExtra, [Out] StringBuilder pszOut, ref uint pcchOut);
@@ -519,7 +580,16 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                     return result;
                 }
 
+                if (WebSocket.State == WebSocketState.Open)
+                {
+                    result.IsConnected = true;
+                    result.Message = "HoloNET Is Already Connected.";
+                    result.IsWarning = true;
+                    return result;
+                }
+
                 IsConnecting = true;
+                _authenticationRefused = false;
 
                 //if ((string.IsNullOrEmpty(holochainConductorURI) && EndPoint == null) || (EndPoint != null && !EndPoint.IsUnc))
                 if (string.IsNullOrEmpty(holochainConductorURI) && EndPoint == null)
@@ -532,6 +602,8 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                     holochainConductorURI = EndPoint.AbsoluteUri;
 
                 this.EndPoint = new Uri(holochainConductorURI);
+                _lastAddress = holochainConductorURI;
+                _settingsAtLastConnect = (HoloNETDNA.HolochainConductorAdminURI, HoloNETDNA.HolochainConductorAppAgentURI);
 
                 if (WebSocket.State != WebSocketState.Connecting && WebSocket.State != WebSocketState.Open && WebSocket.State != WebSocketState.Aborted)
                 {
@@ -572,8 +644,13 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             {
                 result.IsError = true;
                 result.Message = $"Error occurred in HoloNETClient.Connect method connecting to {WebSocket.EndPoint}. Reason: {e.Message}";
+                IsConnecting = false; // Before HandleError, which can throw.
                 HandleError(string.Concat("Error occurred in HoloNETClient.Connect method connecting to ", WebSocket.EndPoint), e);
             }
+
+            // With call back events the OnConnected, OnError or OnDisconnected handler clears the flag instead.
+            if (connectedCallBackMode == ConnectedCallBackMode.WaitForHolochainConductorToConnect)
+                IsConnecting = false;
 
             return result;
         }
@@ -602,8 +679,8 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             string fullPathToHcExe = "hc.exe";
             string fullPathToHolochainExe = "holochain.exe";
             bool onWindows = System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Windows);
-            string directFileName = null; // not Windows: the conductor is started directly, without PowerShell
-            string directArguments = null;
+            string conductorFileName = null; // started directly on every system, never through a shell
+            var conductorArguments = new System.Collections.Generic.List<string>();
             string conductorVersion = string.IsNullOrWhiteSpace(HoloNETDNA.HolochainConductorVersion) ? EmbeddedHolochainVersionString(HoloNETDNA.EmbeddedHolochainVersion) : HoloNETDNA.HolochainConductorVersion.Trim();
             HolochainConductorModeEnum conductorMode = HoloNETDNA.HolochainConductorMode;
 
@@ -621,7 +698,6 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                 string fullPathToEmbeddedHCToolBinary = string.Concat(Directory.GetCurrentDirectory(), "\\HolochainBinaries\\hc.exe");
 
                 OnHolochainConductorStarting?.Invoke(this, new HolochainConductorStartingEventArgs());
-                _conductorProcess = new Process();
 
                 if (string.IsNullOrEmpty(HoloNETDNA.FullPathToExternalHolochainConductorBinary) && HoloNETDNA.HolochainConductorMode == HolochainConductorModeEnum.UseExternal && HoloNETDNA.HolochainConductorToUse == HolochainConductorEnum.HolochainProductionConductor)
                     throw new ArgumentNullException("FullPathToExternalHolochainConductorBinary", "When HolochainConductorMode is set to 'UseExternal' and HolochainConductorToUse is set to 'HolochainProductionConductor', FullPathToExternalHolochainConductorBinary cannot be empty.");
@@ -782,17 +858,20 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                 if (!HoloNETDNA.OnlyAllowOneHolochainConductorToRunAtATime || !conductorAlreadyRunning)
                 {
                     Logger.Log("Starting Holochain Conductor...", LogType.Info, true);
+                    // Only set when HoloNET starts one, so that shutting down leaves a conductor it shares alone.
+                    _conductorProcess = new Process();
 
                     if (HoloNETDNA.HolochainConductorToUse == HolochainConductorEnum.HcDevTool)
                     {
                         _conductorProcess.StartInfo.WorkingDirectory = HoloNETDNA.FullPathToRootHappFolder;
-                        //_conductorProcess.StartInfo.Arguments = $"-NoExit -Command \"'' | {fullPathToHcExe} s  generate {HoloNETDNA.FullPathToCompiledHappFolder} --piped -f={EndPoint.Port}\"";
-                        //_conductorProcess.StartInfo.Arguments = $"-NoExit -Command \"'' | {fullPathToHcExe} s --piped  generate {HoloNETDNA.FullPathToCompiledHappFolder} --run={EndPoint.Port}\"";
                         // `--run=<port>` only sets an *app* port (the admin port was random, so HoloNET couldn't connect);
                         // -f fixes the admin port. hc also needs to know which holochain to launch (-H), and lair runs in-process.
-                        _conductorProcess.StartInfo.Arguments = $"-NoExit -Command \"'' | & '{fullPathToHcExe}' s --piped -f={EndPoint.Port}{HcHolochainPathArgument()} generate '{HoloNETDNA.FullPathToCompiledHappFolder}' --in-process-lair --run=0\""; // --run needs a value: 0 = one app interface on a free port
-                        directFileName = fullPathToHcExe;
-                        directArguments = $"s --piped -f={EndPoint.Port}{(string.IsNullOrEmpty(_hcHolochainPath) ? "" : $" -H \"{_hcHolochainPath}\"")} generate \"{HoloNETDNA.FullPathToCompiledHappFolder}\" --in-process-lair --run=0";
+                        conductorFileName = fullPathToHcExe;
+                        conductorArguments.AddRange(new[] { "s", "--piped", $"-f={EndPoint.Port}" });
+                        if (!string.IsNullOrEmpty(_hcHolochainPath))
+                            conductorArguments.AddRange(new[] { "-H", _hcHolochainPath });
+                        // --run needs a value: 0 = one app interface on a free port
+                        conductorArguments.AddRange(new[] { "generate", HoloNETDNA.FullPathToCompiledHappFolder, "--in-process-lair", "--run=0" });
                     }
 
                     if (HoloNETDNA.ShowHolochainConductorWindow)
@@ -807,24 +886,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                     }
 
 
-                    _conductorProcess.StartInfo.FileName = "PowerShell.exe";
-                    //_conductorProcess.StartInfo.FileName = fullPathToHolochainExe;
-                    //_conductorProcess.StartInfo.WorkingDirectory = fullPathToHolochainExe;
-
-                    _conductorProcess.StartInfo.UseShellExecute = true;
-                    _conductorProcess.StartInfo.RedirectStandardOutput = false;
-                    // _conductorProcess.Start();
-
-                    if (HoloNETDNA.HolochainConductorToUse == HolochainConductorEnum.HcDevTool)
-                    {
-                        //_conductorProcess.Start();
-                        //await Task.Delay(3000);
-                        //_conductorProcess.Close();
-
-                        //_conductorProcess.StartInfo.Arguments = $"-NoExit -Command \"'' | {fullPathToHcExe} s --piped -f={EndPoint.Port} run 0\"";
-                        ////TrueProcessStart("PowerShell.exe -NoExit -Command \"'' | {fullPathToHcExe} s --piped -f={EndPoint.Port} run 0\"");
-                    }
-                    else
+                    if (HoloNETDNA.HolochainConductorToUse != HolochainConductorEnum.HcDevTool)
                     {
                         //If the conductor config file does not exist in the default location then we need to set the conductor up now.
                         //NOTE: As of Holochain 0.6.x the old `-i` (interactive init) flag has been removed entirely - it no longer exists on
@@ -842,29 +904,33 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                         {
                             UpdateHolochainConductorConfigFile();
 
-                            //TrueProcessStart("PowerShell.exe -NoExit -Command \"'' | {fullPathToHolochainExe} --piped\"");
-                            _conductorProcess.StartInfo.Arguments = $"-NoExit -Command \"'' | {fullPathToHolochainExe} --piped -c '{HoloNETDNA.HolochainConductorConfigPath}'\"";
-                            directFileName = fullPathToHolochainExe;
-                            directArguments = $"--piped -c \"{HoloNETDNA.HolochainConductorConfigPath}\"" + (CaptureTimedConductorSpans ? " --structured LogTimed" : "");
+                            conductorFileName = fullPathToHolochainExe;
+                            conductorArguments.AddRange(new[] { "--piped", "-c", HoloNETDNA.HolochainConductorConfigPath });
+                            if (CaptureTimedConductorSpans)
+                                conductorArguments.AddRange(new[] { "--structured", "LogTimed" });
                         }
                         else
                         {
-                            // No config (holochain --create-config failed): this used to start the PowerShell host anyway, with no
-                            // command, leaving a hidden PowerShell waiting forever and no conductor.
+                            // No config: holochain --create-config failed.
                             ReportError($"Error in HoloNETClient.StartConductor: no conductor config at {HoloNETDNA.HolochainConductorConfigPath}, so the conductor was not started.");
+                            _conductorProcess = null;
                             return;
                         }
                     }
 
                     _conductorProcessesBeforeStart = new HashSet<int>(Process.GetProcessesByName("holochain").Concat(Process.GetProcessesByName("hc")).Select(x => x.Id));
-                    if (!onWindows)
+                    _conductorProcess.StartInfo.FileName = conductorFileName;
+                    foreach (string argument in conductorArguments)
+                        _conductorProcess.StartInfo.ArgumentList.Add(argument);
+
+                    // --piped reads the (empty) keystore passphrase from stdin.
+                    _conductorProcess.StartInfo.UseShellExecute = false;
+                    _conductorProcess.StartInfo.RedirectStandardInput = true;
+
+                    bool captureOutput = !HoloNETDNA.ShowHolochainConductorWindow;
+
+                    if (captureOutput)
                     {
-                        // No PowerShell here: run the conductor itself. --piped reads the (empty) keystore passphrase from stdin, which `'' |` supplied on Windows.
-                        _conductorProcess.StartInfo.FileName = directFileName;
-                        _conductorProcess.StartInfo.Arguments = directArguments;
-                        _conductorProcess.StartInfo.UseShellExecute = false;
-                        _conductorProcess.StartInfo.CreateNoWindow = true;
-                        _conductorProcess.StartInfo.RedirectStandardInput = true;
                         _conductorProcess.StartInfo.RedirectStandardOutput = true;
                         _conductorProcess.StartInfo.RedirectStandardError = true;
                         // Drained, so the conductor never blocks on a full pipe; the last few KB are kept to explain a conductor that does not start.
@@ -875,13 +941,14 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 
                     _conductorProcess.Start();
 
-                    if (!onWindows)
+                    if (captureOutput)
                     {
                         _conductorProcess.BeginOutputReadLine();
                         _conductorProcess.BeginErrorReadLine();
-                        _conductorProcess.StandardInput.WriteLine();
-                        _conductorProcess.StandardInput.Flush();
                     }
+
+                    _conductorProcess.StandardInput.WriteLine();
+                    _conductorProcess.StandardInput.Flush();
 
                     _conductorProcessSessionId = _conductorProcess.Id;
 
@@ -890,7 +957,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                     // delay was either too short (hc generate on a slow machine) or wasted time when the conductor was quicker.
                     if (!await WaitForConductorPortAsync(EndPoint, Math.Max(HoloNETDNA.SecondsToWaitForHolochainConductorToStart, 1) * 1000))
                     {
-                        string exited = !onWindows && _conductorProcess.HasExited ? $" The conductor process exited with code {_conductorProcess.ExitCode}." : "";
+                        string exited = _conductorProcess.HasExited ? $" The conductor process exited with code {_conductorProcess.ExitCode}." : "";
                         var output = GetConductorOutput().Trim();
                         Logger.Log($"The Holochain conductor did not open {EndPoint} within {HoloNETDNA.SecondsToWaitForHolochainConductorToStart} seconds.{exited}{(output.Length > 0 ? " Its output:" + Environment.NewLine + output : "")}", LogType.Warning);
                     }
@@ -953,6 +1020,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 
             try
             {
+                bool wasReconnecting = CancelReconnecting();
                 IsConnecting = false;
 
                 if (IsDisconnecting)
@@ -982,6 +1050,19 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 
                     if (WebSocket.State == WebSocketState.Closed)
                         disconnectedEventArgs.IsDisconnected = true;
+                }
+                else if (wasReconnecting)
+                {
+                    // The connection had already dropped: stop connecting again and do what was left until the outcome was known.
+                    _shutdownHolochainConductorsMode = shutdownHolochainConductorsMode;
+                    _conductorShutdownTask = ShutDownHolochainConductorsAsync(shutdownHolochainConductorsMode);
+
+                    if (disconnectedCallBackMode == DisconnectedCallBackMode.WaitForHolochainConductorToDisconnect)
+                        disconnectedEventArgs.HolochainConductorsShutdownResult = await _conductorShutdownTask;
+                    else
+                        FireAndForget(_conductorShutdownTask, "ShutDownHolochainConductorsAsync");
+
+                    disconnectedEventArgs.IsDisconnected = true;
                 }
                 else
                 {
@@ -1018,7 +1099,10 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         public virtual void ClearCache(bool clearPendingRequsts = false)
         {
             if (clearPendingRequsts)
-                _pendingRequests.Clear();
+            {
+                lock (_requestsLock)
+                    _pendingRequests.Clear();
+            }
         }
 
         /// <summary>
@@ -1138,6 +1222,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                 await DisconnectAsync(disconnectedCallBackMode, shutdownHolochainConductorsMode);
             else
             {
+                CancelReconnecting();
                 _shutdownHolochainConductorsMode = shutdownHolochainConductorsMode;
                 await ShutDownHolochainConductorsAsync(shutdownHolochainConductorsMode);
             }
@@ -1161,6 +1246,16 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
             //if (WebSocket.State != WebSocketState.Closed || WebSocket.State != WebSocketState.CloseReceived || WebSocket.State != WebSocketState.CloseSent)
             if (WebSocket.State == WebSocketState.Open)
                 Disconnect(shutdownHolochainConductorsMode);
+            else
+            {
+                if (CancelReconnecting())
+                {
+                    _shutdownHolochainConductorsMode = shutdownHolochainConductorsMode;
+                    ShutDownHolochainConductors(shutdownHolochainConductorsMode);
+                }
+
+                _shuttingDownHoloNET = false;
+            }
 
             return new HoloNETShutdownEventArgs(EndPoint, HoloNETDNA.DnaHash, HoloNETDNA.AgentPubKey, null);
         }
@@ -1293,6 +1388,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                     HoloNETShutdownEventArgs holoNETShutdownEventArgs = new HoloNETShutdownEventArgs(this.EndPoint, HoloNETDNA.DnaHash, HoloNETDNA.AgentPubKey, holochainConductorsShutdownEventArgs);
                     OnHoloNETShutdownComplete?.Invoke(this, holoNETShutdownEventArgs);
                     _taskCompletionHoloNETShutdown.TrySetResult(holoNETShutdownEventArgs);
+                    _shuttingDownHoloNET = false; // The client can be connected again.
                 }
             }
             catch (Exception ex)
@@ -1324,6 +1420,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         protected virtual void Dispose(bool disposing)
         {
             if (_disposed) return;
+            CancelReconnecting();
             // Every client subscribes to AppDomain.UnhandledException in Init; without this a disposed client stayed referenced
             // for the life of the process and kept reacting to every unhandled exception in the app.
             AppDomain.CurrentDomain.UnhandledException -= CurrentDomain_UnhandledException;
@@ -1345,6 +1442,9 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 
         protected virtual void Init(Uri holochainConductorURI)
         {
+            if (HoloNETDNAManager.LoadError != null)
+                Logger.Log(HoloNETDNAManager.LoadError, LogType.Warning);
+
             try
             {
                 if (Logger.LogProviders.Count == 0)
@@ -1428,19 +1528,22 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         protected void NotifyConnected(Uri endPoint)
         {
             IsConnecting = false;
+            MarkConnectionEstablished();
             OnConnected?.Invoke(this, new ConnectedEventArgs { EndPoint = endPoint });
         }
 
         protected virtual void WebSocket_OnDataSent(object sender, DataSentEventArgs e)
         {
-            Logger.Log(string.Concat("EVENT RAISED: DataSent: Raw Binary Data: ", e.RawBinaryDataDecoded, "(", e.RawBinaryDataAsString, ")"), LogType.Debug);
-            OnDataSent?.Invoke(this, new HoloNETDataSentEventArgs { EndPoint = e.EndPoint, RawBinaryData = e.RawBinaryData, RawBinaryDataAsString = e.RawBinaryDataAsString, RawBinaryDataDecoded = e.RawBinaryDataDecoded });
+            if (Logger.IsEnabled(LogType.Debug))
+                Logger.Log($"EVENT RAISED: DataSent: {e.RawBinaryData?.Length ?? 0} bytes", LogType.Debug);
+            OnDataSent?.Invoke(this, new HoloNETDataSentEventArgs { EndPoint = e.EndPoint, RawBinaryData = e.RawBinaryData });
             //OnDataSent?.Invoke(this, new HoloNETDataSentEventArgs { IsCallSuccessful = e.IsCallSuccessful, EndPoint = e.EndPoint, RawBinaryData = e.RawBinaryData, RawBinaryDataAsString = e.RawBinaryDataAsString, RawBinaryDataDecoded = e.RawBinaryDataDecoded });
         }
 
         protected virtual void WebSocket_OnDataReceived(object sender, WebSocket.DataReceivedEventArgs e)
         {
-            Logger.Log(string.Concat("EVENT RAISED: DataReceived: Raw Binary Data: ", e.RawBinaryDataDecoded != null ? e.RawBinaryDataDecoded.Trim() : "", "(", e.RawBinaryDataAsString != null ? e.RawBinaryDataAsString.Trim() : "", ")"), LogType.Debug);
+            if (Logger.IsEnabled(LogType.Debug))
+                Logger.Log($"EVENT RAISED: DataReceived: {e.RawBinaryData?.Length ?? 0} bytes", LogType.Debug);
             //ProcessDataReceived(e);
             IHoloNETResponse response = ProcessDataReceived(e);
 
@@ -1461,8 +1564,11 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 
             try
             {
-                if (_pendingRequests.Count > 0)
+                lock (_requestsLock)
+                {
                     _pendingRequests.Clear();
+                    _requestTypeLookup.Clear();
+                }
 
                 //We need to dispose and nullify the socket in case we want to use it to connect again later.
                 //if (WebSocket.ClientWebSocket != null)
@@ -1471,12 +1577,23 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                 //    WebSocket.ClientWebSocket = null;
                 //}
 
+                bool closedOnPurpose = IsDisconnecting || _shuttingDownHoloNET || _disposed;
                 IsDisconnecting = false;
+
+                if (closedOnPurpose)
+                    MarkConnectionClosed();
+
+                // Started before OnDisconnected is raised, so a handler can read IsReconnecting and call Disconnect to stop it.
+                bool reconnecting = !closedOnPurpose && TryStartReconnecting();
                 OnDisconnected?.Invoke(this, e);
                 //FireAndForget(ShutDownHolochainConductorsAsync(_shutdownHolochainConductorsMode), "ShutDownHolochainConductorsAsync");
                 // Started before completing _taskCompletionDisconnected so DisconnectAsync can await it.
-                _conductorShutdownTask = ShutDownHolochainConductorsAsync(_shutdownHolochainConductorsMode);
-                FireAndForget(_conductorShutdownTask, "ShutDownHolochainConductorsAsync");
+                // While reconnecting the conductor is left running; it is stopped if every attempt fails.
+                if (!reconnecting)
+                {
+                    _conductorShutdownTask = ShutDownHolochainConductorsAsync(_shutdownHolochainConductorsMode);
+                    FireAndForget(_conductorShutdownTask, "ShutDownHolochainConductorsAsync");
+                }
 
                 if (!_taskCompletionDisconnected.Task.IsCompleted)
                     _taskCompletionDisconnected.TrySetResult(e);
@@ -1731,15 +1848,18 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
    
         protected virtual string GetItemFromCache(string id, Dictionary<string, string> cache)
         {
-            return cache.ContainsKey(id) ? cache[id] : null;
+            return cache.TryGetValue(id, out string item) ? item : null;
         }
 
         protected virtual void LogEvent(string eventName, HoloNETDataReceivedBaseEventArgs holoNETEvent, string optionalAdditionalLogDetails = "")
         {
+            if (!Logger.IsEnabled(LogType.Debug))
+                return;
+
             if (!string.IsNullOrEmpty(optionalAdditionalLogDetails))
                 optionalAdditionalLogDetails = $", {optionalAdditionalLogDetails}";
 
-            Logger.Log(string.Concat("EVENT RAISED: ", eventName, ": Id: ", holoNETEvent.Id, ", Is Call Successful: ", optionalAdditionalLogDetails, ", Raw Binary Data: ", holoNETEvent.RawBinaryDataDecoded, "(", holoNETEvent.RawBinaryDataAsString, ")"), LogType.Debug);
+            Logger.Log($"EVENT RAISED: {eventName}: Id: {holoNETEvent.Id}{optionalAdditionalLogDetails}, {holoNETEvent.RawBinaryData?.Length ?? 0} bytes", LogType.Debug);
         }
 
         protected virtual void Log(string msg, LogType logType, Action<string, LogType> loggingFunction = null)

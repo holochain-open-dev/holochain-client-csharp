@@ -54,6 +54,8 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
                     case "install_app": installed = true; return FakeConductor.Ok("app_installed", AppInfo(appId, cellType, "disabled"));
                     case "enable_app": return FakeConductor.Ok("app_enabled", AppInfo(appId));
                     case "grant_zome_call_capability": return FakeConductor.Ok("zome_call_capability_granted", null);
+                    // The client reuses an app's persisted interface when the conductor lists one, so a conductor with none yet must answer this before the attach.
+                    case "list_app_interfaces": return FakeConductor.Ok("app_interfaces_listed", new object[0]);
                     case "attach_app_interface": return FakeConductor.Ok("app_interface_attached", new Dictionary<string, object> { ["port"] = fake.Port });
                     case "issue_app_authentication_token": return FakeConductor.Ok("app_authentication_token_issued", new Dictionary<string, object> { ["token"] = new[] { 1, 2, 3 }, ["expires_at"] = null });
                     case "app_info": return FakeConductor.Ok("app_info", AppInfo(appId));
@@ -69,10 +71,59 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
             return path;
         }
 
+        [Fact]
+        public async Task ConnectingTwice_ReportsTheOpenConnection_AndLeavesNoConnectingFlag()
+        {
+            var (fake, admin) = await ConnectAdmin();
+            using (fake)
+            {
+                var again = await admin.ConnectAsync(fake.Uri);
+
+                Assert.True(again.IsConnected, again.Message);
+                Assert.False(admin.IsConnecting);
+                await admin.DisconnectAsync();
+            }
+        }
+
+        [Fact]
+        public async Task ACallTheConductorNeverAnswers_EndsWithAnError()
+        {
+            var (fake, admin) = await ConnectAdmin();
+            using (fake)
+            {
+                var networkConfig = admin.HoloNETDNA.NetworkConfig;
+                admin.HoloNETDNA.NetworkConfig = new NextGenSoftware.Holochain.HoloNET.Client.NetworkConfig { RequestTimeoutS = 1 };
+                admin.OnError += (s, e) => { };
+                fake.Respond = (type, value) => null;
+
+                try
+                {
+                    var reply = await admin.ListAppsAsync(AppStatusFilter.All).WaitAsync(TimeSpan.FromSeconds(30));
+
+                    Assert.True(reply.IsError);
+                    Assert.Contains("did not answer", reply.Message);
+
+                    // An answered call leaves no record of itself behind.
+                    fake.Respond = (type, value) => FakeConductor.Ok("apps_listed", Array.Empty<object>());
+                    var table = (System.Collections.IDictionary)typeof(HoloNETClientBase).GetField("_requestTypeLookup", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(admin);
+                    var before = table.Count;
+                    Assert.False((await admin.ListAppsAsync(AppStatusFilter.All)).IsError);
+                    Assert.Equal(before, table.Count);
+                }
+                finally
+                {
+                    admin.HoloNETDNA.NetworkConfig = networkConfig;
+                }
+
+                await admin.DisconnectAsync();
+            }
+        }
+
         [Theory]
-        [InlineData(false)]
-        [InlineData(true)]
-        public async Task InstallEnableSignAttachAndConnect_FullFlow(bool alreadyInstalled)
+        [InlineData(false, false)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public async Task InstallEnableSignAttachAndConnect_FullFlow(bool alreadyInstalled, bool reinstall)
         {
             var (fake, admin) = await ConnectAdmin();
             using (fake)
@@ -81,14 +132,14 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
                 string happ = HappFile();
                 try
                 {
-                    var r = await admin.InstallEnableSignAttachAndConnectToHappAsync("flow-app", happ, "oasis");
+                    var r = await admin.InstallEnableSignAttachAndConnectToHappAsync("flow-app", happ, "oasis", uninstallhAppIfAlreadyInstalled: reinstall);
                     Assert.True(r.IsSuccess, r.Message);
                     Assert.True(r.IsAppConnected, r.Message);
                     Assert.Equal(CellInfoType.Provisioned, r.CellType);
                     Assert.Equal(Dna(), r.CellId[0]);
                     Assert.Equal(fake.Port, (int)r.AttachedOnPort);
                     Assert.Contains(fake.Requests, q => q.Type == "issue_app_authentication_token");
-                    Assert.Equal(alreadyInstalled, fake.Requests.Any(q => q.Type == "uninstall_app"));
+                    Assert.Equal(reinstall, fake.Requests.Any(q => q.Type == "uninstall_app"));
                     await r.HoloNETClientAppAgent.DisconnectAsync();
                 }
                 finally { File.Delete(happ); }
@@ -114,7 +165,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
                 string happ = HappFile();
                 try
                 {
-                    var r = await admin.InstallEnableSignAttachAndConnectToHappAsync("flow-app", happ, "oasis");
+                    var r = await admin.InstallEnableSignAttachAndConnectToHappAsync("flow-app", happ, "oasis", uninstallhAppIfAlreadyInstalled: true);
                     if (failingStep == "uninstall_app")
                         Assert.True(r.IsSuccess, "a failed uninstall of the old copy is only logged: " + r.Message);
                     else

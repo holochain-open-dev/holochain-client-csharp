@@ -109,9 +109,11 @@ Connect to the conductor, install your own hApp, make zome calls and receive sig
 ```csharp
 var admin = new HoloNETClientAdmin(dna);
 await admin.ConnectAsync("ws://localhost:7777");
-var installed = await admin.InstallEnableSignAttachAndConnectToHappAsync(appId, "my.happ", "my-role");
+var installed = await admin.InstallEnableSignAttachAndConnectToHappAsync(appId, "my.happ", "my-role", uninstallhAppIfAlreadyInstalled: false);
 var result = await installed.HoloNETClientAppAgent.CallZomeFunctionAsync("my_zome", "my_function", new { name = "Ada" });
 ```
+
+> **Keep the app that's there.** Versions up to and including 4.6.6 delete an app that's already installed, with its agent key and usually its data, unless you pass `uninstallhAppIfAlreadyInstalled: false`. Always pass it. Pass `true` only when you want to start again from nothing.
 
 Guide: [HoloNET Client](client-guide).
 

@@ -59,10 +59,13 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
                     data = data
                 };
 
-                if (HoloNETDNA.EnforceRequestToResponseIdMatchingBehaviour != EnforceRequestToResponseIdMatchingBehaviour.Ignore)
-                    _pendingRequests.Add(id);
+                lock (_requestsLock)
+                {
+                    if (HoloNETDNA.EnforceRequestToResponseIdMatchingBehaviour != EnforceRequestToResponseIdMatchingBehaviour.Ignore)
+                        _pendingRequests.Add(id);
 
-                _requestTypeLookup[id] = requestType;
+                    _requestTypeLookup[id] = requestType;
+                }
 
                 if (WebSocket.State != WebSocketState.Open)
                     return false;

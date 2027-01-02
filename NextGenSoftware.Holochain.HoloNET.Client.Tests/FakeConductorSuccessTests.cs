@@ -158,8 +158,12 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
                 ["transport_stats"] = new Dictionary<string, object> { ["backend"] = "iroh", ["peer_urls"] = new[] { "ws://a" }, ["connections"] = new object[] { new Dictionary<string, object> { ["pub_key"] = "k", ["send_message_count"] = 1, ["send_bytes"] = 2, ["recv_message_count"] = 3, ["recv_bytes"] = 4, ["opened_at_s"] = 5, ["is_direct"] = true } } },
                 ["blocked_message_counts"] = new Dictionary<string, object>()
             };
-            Assert.Contains("iroh", (await Admin("dump_network_stats", FakeConductor.Ok("network_stats_dumped", stats), a => a.DumpNetworkStatsAsync())).NetworkStatsDumpJSON);
-            Assert.Contains("iroh", (await App("dump_network_stats", FakeConductor.Ok("network_stats_dumped", stats), a => a.DumpNetworkStatsAsync())).NetworkStatsDumpJSON);
+            foreach (var r in new[] { await Admin("dump_network_stats", FakeConductor.Ok("network_stats_dumped", stats), a => a.DumpNetworkStatsAsync()), await App("dump_network_stats", FakeConductor.Ok("network_stats_dumped", stats), a => a.DumpNetworkStatsAsync()) })
+            {
+                Assert.Contains("iroh", r.NetworkStatsDumpJSON);
+                Assert.Equal("iroh", r.NetworkStats.Backend);
+                Assert.Equal((2ul, 4ul), (Assert.Single(r.NetworkStats.Connections).SendBytes, r.NetworkStats.Connections[0].RecvBytes));
+            }
 
             var metrics = new Dictionary<object, object> { [Dna()] = new Dictionary<string, object> { ["fetch_state_summary"] = new Dictionary<string, object>(), ["gossip_state_summary"] = new Dictionary<string, object>(), ["local_agents"] = new object[0] } };
             Assert.Contains("fetch_state_summary", (await Admin("dump_network_metrics", FakeConductor.Ok("network_metrics_dumped", metrics), a => a.DumpNetworkMetricsAsync(Dna(), true))).NetworkMetricsDumpJSON);

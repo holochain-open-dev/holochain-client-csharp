@@ -25,11 +25,11 @@ The most used settings:
 | `EmbeddedHolochainVersion` | `V0_7_1` | Which bundled conductor to start (dual-version Embedded package). |
 | `AutoStartHolochainConductor` / `AutoShutdownHolochainConductor` | `true` | Start the conductor on connect and stop it on disconnect. Turn both off for a conductor you run yourself. |
 | `AutoDownloadConductor` | `true` | When a conductor is needed and none is installed, download the official one for this OS and CPU (SHA-256 checked) the first time. Set `false` on machines that must not download. See [Where the conductor comes from](conductor.md). |
-| `HolochainConductorVersion` | empty | Which Holochain release to download, for example `"0.7.1"`. Empty uses `EmbeddedHolochainVersion`. |
+| `HolochainConductorVersion` | empty | Which Holochain release to download, for example `"0.7.3"`. Empty uses `EmbeddedHolochainVersion`. |
 | `AllowUnverifiedConductorDownload` | `false` | Download a release with no known SHA-256 unchecked. Leave off. |
 | `AppAuthenticationToken` | none | The app-interface token (Holochain 0.6+). Issued for you by the helper. |
 | `InstalledAppId`, `AgentPubKey`, `DnaHash`, `CellId` | found after connect | Which app and cell zome calls go to. |
-| `LogToConsole`, `LogToFile`, `LogPath`, `FileLoggingMode` | on, AppData | Logging. |
+| `LogToConsole`, `LogToFile`, `LogPath`, `FileLoggingMode` | console on, file off, AppData | Logging. |
 
 `HoloNETDNAManager` loads and saves these as `HoloNETDNA.json` if you want them in a file.
 
@@ -40,14 +40,16 @@ var admin = new HoloNETClientAdmin(new HoloNETDNA { HolochainConductorMode = Hol
 HoloNETConnectedEventArgs connected = await admin.ConnectAsync();
 ```
 
-**The one-call install.** `InstallEnableSignAttachAndConnectToHappAsync(appId, happPath, roleName)` does every step Holochain 0.7.0 and 0.7.1 need:
+**The one-call install.** `InstallEnableSignAttachAndConnectToHappAsync(appId, happPath, roleName)` does every step Holochain 0.7 needs:
 
-1. Generates an agent key and installs the app. An app that's already installed is kept, with its agent, unless you pass `uninstallhAppIfAlreadyInstalled: true`.
+1. Generates an agent key and installs the app. Pass `uninstallhAppIfAlreadyInstalled: false` to keep an app that's already installed, with its agent.
 2. Enables it.
 3. Creates signing credentials and an **assigned** zome-call grant.
 4. Attaches an app interface.
 5. Issues an app authentication token.
 6. Returns a connected `HoloNETClientAppAgent` in `HoloNETClientAppAgent`.
+
+> **Keep the app that's there.** Versions up to and including 4.6.6 delete an app that's already installed, with its agent key and usually its data, unless you pass `uninstallhAppIfAlreadyInstalled: false`. Always pass it. Pass `true` only when you want to start again from nothing.
 
 Use `InstallEnableSignAndAttachHappAsync` if you want to connect the app client yourself.
 
@@ -72,6 +74,13 @@ ZomeFunctionCallBackEventArgs r = await client.CallZomeFunctionAsync("zome", "fu
 
 - **What you pass.** `paramsObject` can be an anonymous object, a dictionary, a class or a primitive. It's serialised to MessagePack using its field names.
 - **What comes back.** The decoded return value is in `ZomeReturnValue` and `ZomeReturnData`, and the record hash in `ZomeReturnHash`. `Records` holds decoded Holochain records. Pass `entryDataObjectTypeReturnedFromZome` to have entries mapped onto your type.
+- **Records inside your own type.** If your zome returns a struct that holds records, such as a page with a cursor, take the list from `ZomeReturnValue` and pass it to `DecodeRecords`:
+
+  ```csharp
+  var page = (Dictionary<object, object>)result.ZomeReturnValue;
+  List<Record> records = client.DecodeRecords(page["records"], typeof(MyEntry));
+  ```
+
 - **Errors.** `IsError` and `Message` tell you if the conductor or your zome returned an error. Calls never throw for zome errors.
 - **Callbacks and ids.** Overloads take a callback and/or a request `id` so you can match responses yourself. `ConductorResponseCallBackMode.UseCallBackEvents` fires `OnZomeFunctionCallBack` instead of waiting.
 
