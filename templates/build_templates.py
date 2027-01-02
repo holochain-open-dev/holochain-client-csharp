@@ -506,11 +506,11 @@ def p_winui(d):
 UNITY_DEPENDENCIES = [
     ('BetterConsoleTables', '1.1.3'), ('Colorful.Console', '1.2.15'), ('ConsoleTables', '2.6.2'), ('MessagePack', '2.5.303'), ('MessagePack.Annotations', '2.5.303'),
     ('Microsoft.Bcl.AsyncInterfaces', '8.0.0'), ('Microsoft.Extensions.Logging.Abstractions', '1.0.0'), ('Microsoft.NET.StringTools', '17.6.3'), ('NBitcoin', '9.0.3'),
-    ('NextGenSoftware.CLI.Engine', '2.0.4'), ('NextGenSoftware.ErrorHandling', '2.0.4'), ('NextGenSoftware.Logging', '2.0.4'), ('NextGenSoftware.Utilities', '2.0.4'),
-    ('NextGenSoftware.WebSocket', '2.0.4'), ('Nito.AsyncEx.Context', '5.1.2'), ('Nito.AsyncEx.Tasks', '5.1.2'), ('Nito.Disposables', '2.2.1'),
+    ('NextGenSoftware.CLI.Engine', '2.0.6'), ('NextGenSoftware.ErrorHandling', '2.0.6'), ('NextGenSoftware.Logging', '2.0.6'), ('NextGenSoftware.Utilities', '2.0.6'),
+    ('NextGenSoftware.WebSocket', '2.0.6'), ('Nito.AsyncEx.Context', '5.1.2'), ('Nito.AsyncEx.Tasks', '5.1.2'), ('Nito.Disposables', '2.2.1'),
     ('Portable.BouncyCastle', '1.9.0'), ('ShellProgressBar', '5.2.0'), ('SshNet.Security.Cryptography', '1.3.0'), ('System.Buffers', '4.5.1'),
     ('System.Collections.Immutable', '6.0.0'), ('System.Memory', '4.5.5'), ('System.Numerics.Vectors', '4.4.0'), ('System.Runtime.CompilerServices.Unsafe', '6.0.0'),
-    ('System.Text.Encodings.Web', '8.0.0'), ('System.Text.Json', '8.0.6'), ('System.Threading.Tasks.Extensions', '4.5.4'), ('Wcwidth', '1.0.0'), ('YamlDotNet', '13.7.1'),
+    ('System.Text.Encodings.Web', '8.0.0'), ('System.Text.Json', '8.0.6'), ('System.Threading.Tasks.Extensions', '4.5.4'), ('Wcwidth', '1.0.0'),
 ]
 
 

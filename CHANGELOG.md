@@ -31,6 +31,7 @@ HoloNET supports Holochain 0.7.3, 0.7.1 and 0.7.0. The Embedded packages bundle 
 - Fixed: a conductor reply that is empty, or of a type HoloNET does not know, is now reported as an error. Before, it could be treated as the result of a zome call.
 - Faster: each reply is decoded once, and lists of records no longer raise and catch an exception inside. Log text is only built when that log level is on.
 - Changed: `SignalDataAsString`, `Record.BytesString` and the raw data text properties are made the first time they are read, instead of for every message.
+- Removed: the YamlDotNet package, which HoloNET did not use. Its version 13.7.1 has a known security fault. If your own code uses YamlDotNet only because HoloNET brought it in, reference version 18.1.2 or later yourself.
 - Obsolete: `HoloNETDNA.Kitsune2Config`, `QUICConfig`, `KeystoreConfig`, `WASMConfig` and `CacheConfig`. Nothing ever read them, so setting them has no effect. Code that uses them still compiles, files that contain them still load, and they are no longer written to the HoloNETDNA file.
 
 ### ORM
@@ -43,6 +44,10 @@ HoloNET supports Holochain 0.7.3, 0.7.1 and 0.7.0. The Embedded packages bundle 
 - Changed: the blocking calls throw the original exception, not an `AggregateException` around it.
 - Fixed: a change to a field, including clearing it, is noticed and saved.
 - New: entries and collections can be disposed. Closing one releases the client it shares, and leaves it running for the others.
+
+### Templates
+
+- Fixed: the Unity starter lists the NextGenSoftware library versions that HoloNET 4.6.7 needs (2.0.6, was 2.0.4).
 
 ## v4.6.6 - 2026-12-14 (HyperNET: tested end to end)
 
