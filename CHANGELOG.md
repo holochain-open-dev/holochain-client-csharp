@@ -1,6 +1,6 @@
 # Changelog
 
-## v4.6.7 - 2026-12-29 (Holochain 0.7.3, safer start and install, faster replies)
+## v4.6.7 - 2027-01-01 (Holochain 0.7.3, safer start and install, faster replies)
 
 HoloNET supports Holochain 0.7.3, 0.7.1 and 0.7.0. The Embedded packages bundle 0.7.1 and 0.7.0, as before. For 0.7.3, set `HolochainConductorVersion = "0.7.3"` and HoloNET downloads it, or run your own conductor. Going back from 0.7.3 to an earlier Holochain with the same conductor data has not been tested, so keep a copy of that data before you move up. HyperNET is tested on 0.7.1 and 0.7.0, not yet on 0.7.3.
 
@@ -39,7 +39,7 @@ HoloNET supports Holochain 0.7.3, 0.7.1 and 0.7.0. The Embedded packages bundle 
 - Fixed: lists, removals and deletes follow an entry that has been updated more than once in generated hApps.
 - Fixed: the blocking calls no longer deadlock an app with a user interface.
 - Fixed: the `build.sh` of a generated hApp works with Rust 1.96 and later. To fix a hApp you generated earlier, add `-C link-arg=--allow-undefined` to `RUSTFLAGS` in its `build.sh`. Rebuilding can change the hApp's DNA hash. A changed hash is a separate network, without the existing data.
-- Fixed: a newly generated hApp builds again. Its `Cargo.toml` files now keep Holochain's own crates on the same version as `hdk`. After Holochain 0.7.3 came out, Cargo chose newer ones that do not build with it. A hApp you generated earlier is not affected while it keeps its `Cargo.lock` from before then.
+- Fixed: a newly generated hApp builds again. Its `Cargo.toml` files now keep Holochain's own crates on the same version as `hdk`. After Holochain 0.7.3 came out, Cargo chose newer ones that do not build with it. A hApp you generated earlier is not affected while it keeps its `Cargo.lock` from before then. Otherwise, add the same crate versions to its `Cargo.toml` files.
 - Changed: the blocking calls throw the original exception, not an `AggregateException` around it.
 - Fixed: a change to a field, including clearing it, is noticed and saved.
 - New: entries and collections can be disposed. Closing one releases the client it shares, and leaves it running for the others.
