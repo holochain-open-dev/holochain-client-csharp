@@ -160,7 +160,7 @@ Copy `CSharp/*.cs` into your project, then reference a HoloNET ORM package (`Nex
 ```csharp
 var admin = new HoloNETClientAdmin(new HoloNETDNA { HolochainConductorMode = HolochainConductorModeEnum.UseEmbedded });
 await admin.ConnectAsync();
-var app = await admin.InstallEnableSignAttachAndConnectToHappAsync("my-game", @"Rust\workdir\my_game.happ", "my_game");
+var app = await admin.InstallEnableSignAttachAndConnectToHappAsync("my-game", @"Rust\workdir\my_game.happ", "my_game", uninstallhAppIfAlreadyInstalled: false);
 
 var player = new Player(app.HoloNETClientAppAgent) { Name = "Ada", Level = 1 };
 await player.SaveAsync();
@@ -169,6 +169,8 @@ var guild = Player.NewCollection(app.HoloNETClientAppAgent);
 await guild.LoadCollectionAsync("guild-42");
 await guild.AddHoloNETEntryToCollectionAndSaveAsync(player, collectionAnchor: "guild-42");
 ```
+
+> **Keep the app that's there.** Versions up to and including 4.6.6 delete an app that's already installed, with its agent key and usually its data, unless you pass `uninstallhAppIfAlreadyInstalled: false`. Always pass it. Pass `true` only when you want to start again from nothing.
 
 See the [ORM guide](orm-guide.md) for everything the models can do.
 

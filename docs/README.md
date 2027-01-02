@@ -1,6 +1,6 @@
 # HoloNET documentation
 
-HoloNET is the .NET and Unity client for [Holochain](https://holochain.org), plus a family of libraries built on it. Everything here is for **HoloNET 4.2+ on Holochain 0.7.0 and 0.7.1**.
+HoloNET is the .NET and Unity client for [Holochain](https://holochain.org), plus a family of libraries built on it. Everything here is for **HoloNET 4.6.7 on Holochain 0.7.3, 0.7.1 and 0.7.0** ([which to use](getting-started.md#2-which-holochain-version)).
 
 ## Start here
 

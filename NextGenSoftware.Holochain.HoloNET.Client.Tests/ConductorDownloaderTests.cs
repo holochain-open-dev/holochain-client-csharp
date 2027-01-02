@@ -8,6 +8,7 @@ using Xunit;
 
 namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
 {
+    [Collection(ProcessEnvironment.Collection)]
     public class ConductorDownloaderTests
     {
         [Fact]
@@ -27,7 +28,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
         public void EveryDownloadableAssetHasAPinnedHash()
         {
             // The table ships inside the Client; the downloader refuses a file that does not match it.
-            foreach (string version in new[] { "0.7.1", "0.7.0", "0.6.3", "0.5.3" })
+            foreach (string version in new[] { "0.7.3", "0.7.1", "0.7.0", "0.6.3", "0.5.3" })
                 foreach (string asset in new[] { "holochain-x86_64-pc-windows-msvc.exe", "holochain-x86_64-unknown-linux-gnu", "holochain-aarch64-apple-darwin", "hc-aarch64-unknown-linux-gnu", "hc-x86_64-apple-darwin" })
                     Assert.Matches("^[0-9a-f]{64}$", HolochainConductorDownloader.KnownSha256(version, asset));
 

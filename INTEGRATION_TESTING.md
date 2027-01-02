@@ -15,9 +15,12 @@ round-trips and do not require a conductor).
 > binaries and hApps built with hdk 0.7.1 / hdi 0.8.1 (OASIS hApp main; tag `holochain-0.7.0` for 0.7.0); a 0.7.0-built hApp fails
 > on 0.7.1 with "callback has invalid parameters". Start a fresh sandbox per suite run.
 
-## Running everything (both Holochain versions)
+## Running everything (every Holochain version)
+
+For 0.7.3, use the hApps built for 0.7.1.
 
 ```bash
+scripts/run-live-tests.sh 0.7.3
 scripts/run-live-tests.sh 0.7.1
 scripts/run-live-tests.sh 0.7.0
 ```
@@ -131,9 +134,7 @@ Three realistic options, roughly in order of CI-friendliness:
 
 Whichever method is used, two binaries are actually required at runtime:
 - `holochain` (the conductor itself)
-- `lair-keystore` (the keystore process `holochain` shells out to / connects to —
-  see `KeystoreConfig.cs` in this repo for the `LairServerInProc`/`LairServer` modes
-  HoloNET's config models already (not yet wired to a real conductor launch)).
+- `lair-keystore` (the keystore process `holochain` shells out to / connects to).
 
 ## 2. Minimal test hApp / DNA
 

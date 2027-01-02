@@ -18,7 +18,7 @@ if [ "$V" = "0.7.0" ]; then
   git -C "$HAPP_SRC" worktree add --detach "$SRC" holochain-0.7.0-maintenance >/dev/null
 fi
 WSRC=$(wsl -e wslpath -a "$(cygpath -w "$SRC")" | tr -d '\r')
-wsl -e bash -lc "cd '$WSRC' && CARGO_TARGET_DIR=\$HOME/oasis-target-$TAG CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_LINKER=\$HOME/bin/wasm-ld RUSTFLAGS='--cfg getrandom_backend=\"custom\"' cargo build --release --target wasm32-unknown-unknown -p oasis -p oasis_integrity 2>&1 | tail -1"
+wsl -e bash -lc "cd '$WSRC' && CARGO_TARGET_DIR=\$HOME/oasis-target-$TAG CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_LINKER=\$HOME/bin/wasm-ld RUSTFLAGS='--cfg getrandom_backend=\"custom\" -C link-arg=--allow-undefined' cargo build --release --target wasm32-unknown-unknown -p oasis -p oasis_integrity 2>&1 | tail -1"
 W=$(wsl -e bash -lc "wslpath -w \$HOME/oasis-target-$TAG/wasm32-unknown-unknown/release" | tr -d '\r')
 
 D="$T/happ-$TAG"

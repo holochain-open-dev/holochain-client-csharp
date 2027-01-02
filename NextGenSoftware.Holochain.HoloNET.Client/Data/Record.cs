@@ -7,6 +7,8 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
 {
     public class Record : IRecord
     {
+        private string _bytesString;
+
         /// <summary>
         /// The author of the entry (AgentPubKey on their device).
         /// </summary>
@@ -73,9 +75,13 @@ namespace NextGenSoftware.Holochain.HoloNET.Client
         public byte[] Bytes { get; set; }
 
         /// <summary>
-        /// The raw bytes returned from the Holochain Conductor for the entry formatted as a string making logging etc easier.
+        /// The raw bytes returned from the Holochain Conductor for the entry formatted as a string making logging etc easier. Made the first time it is read.
         /// </summary>
-        public string BytesString { get; set; }
+        public string BytesString
+        {
+            get => _bytesString ??= Bytes == null ? null : string.Join(",", Bytes);
+            set => _bytesString = value;
+        }
 
         /// <summary>
         /// A key/value pair/dictionary containing the entry data itself.

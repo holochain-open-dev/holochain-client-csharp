@@ -42,7 +42,9 @@
   </ItemGroup>
 
   <ItemGroup Condition="'$(UsePublishedPackages)' == 'true'">
-    <PackageReference Include="NextGenSoftware.Holochain.HoloNET.ORM" Version="$(HoloNETPublishedVersion)" />
+    <!-- Set HoloNETOrmProject to the path of the ORM project to run the ORM tests against its source instead of the package. -->
+    <PackageReference Include="NextGenSoftware.Holochain.HoloNET.ORM" Version="$(HoloNETPublishedVersion)" Condition="'$(HoloNETOrmProject)' == ''" />
+    <ProjectReference Include="$(HoloNETOrmProject)" Condition="'$(HoloNETOrmProject)' != ''" />
     <PackageReference Include="NextGenSoftware.Holochain.HoloNET.API" Version="$(HoloNETPublishedVersion)" />
     <PackageReference Include="NextGenSoftware.Holochain.HoloNET.HyperNET" Version="$(HoloNETPublishedVersion)" />
   </ItemGroup>

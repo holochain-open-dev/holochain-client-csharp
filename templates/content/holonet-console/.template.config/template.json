@@ -64,7 +64,7 @@
     "HoloNETVersion": {
       "type": "parameter",
       "datatype": "text",
-      "defaultValue": "4.6.6",
+      "defaultValue": "4.6.7",
       "description": "The HoloNET package version.",
       "replaces": "HOLONET_VERSION"
     },

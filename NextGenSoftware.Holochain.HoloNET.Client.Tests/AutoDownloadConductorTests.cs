@@ -13,6 +13,7 @@ namespace NextGenSoftware.Holochain.HoloNET.Client.Tests
     /// A client on a computer with no Holochain installed downloads the conductor, starts it and connects. Opt-in (it downloads about 55 MB from the official Holochain
     /// release): set HOLONET_TEST_DOWNLOAD=1. The Linux job in .github/workflows/conductor-download.yml runs it on a clean Ubuntu runner.
     /// </summary>
+    [Collection(ProcessEnvironment.Collection)]
     public class AutoDownloadConductorTests
     {
         private static int FreePort()

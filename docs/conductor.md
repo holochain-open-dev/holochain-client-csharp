@@ -32,7 +32,7 @@ var offline = new HoloNETClientAdmin(new HoloNETDNA { AutoDownloadConductor = fa
 - Only the official **stable** releases at <https://github.com/holochain/holochain/releases> are used (never the `unstable` builds), for the computer's own operating system and processor: Windows x64, Linux x64 and arm64, macOS Intel and Apple Silicon.
 - Every file is checked against its **SHA-256** before it is used. HoloNET ships a table of the hashes of every release from 0.5.3 to the release it was built with (`scripts/update_conductor_hashes.py` rebuilds it from the digests GitHub publishes); a release newer than the table is checked against the digest GitHub publishes for it. A file that does not match is deleted and the start fails. Nothing is ever run unchecked unless you set `AllowUnverifiedConductorDownload`.
 - Files are cached in `%APPDATA%/NextGenSoftware/HoloNET/<version>/` (`~/.config/NextGenSoftware/HoloNET/<version>/` on Linux and macOS), the same folder an Embedded conductor is unpacked to. Set the `HOLONET_CONDUCTOR_FOLDER` environment variable to use another folder, laid out as `<folder>/<version>/holochain` and `hc`.
-- HoloNET speaks the Holochain **0.7** conductor API. Other releases download fine, but only 0.7.0 and 0.7.1 are tested.
+- HoloNET speaks the Holochain **0.7** conductor API. Other releases download fine, but only 0.7.0, 0.7.1 and 0.7.3 are tested. 0.7.3 is not in the Embedded packages: set `HolochainConductorVersion` to `"0.7.3"` to download it. Going back from 0.7.3 to an earlier Holochain with the same conductor data has not been tested, so keep a copy of that data before you move up.
 
 ### Offline machines
 
